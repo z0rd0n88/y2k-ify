@@ -146,12 +146,12 @@ td,th{border:1px solid #808080!important}
         addEventListener("keydown", esc, true); undo(() => removeEventListener("keydown", esc, true));
         const tb = document.createElement("div");
         tb.style.cssText = "background:#000080;color:#fff;font-weight:bold;padding:3px 6px;display:flex;justify-content:space-between";
-        const ttl = document.createElement("span"); ttl.textContent = "Dial Up Surfer says:";
+        const ttl = document.createElement("span"); ttl.textContent = "Kitschscape says:";
         const x = document.createElement("button"); x.textContent = "\u00d7"; x.setAttribute("aria-label", "Close");
         x.style.cssText = "background:#c0c0c0;color:#000;border:2px outset #fff;font:bold 12px Arial,sans-serif;line-height:10px;padding:0 5px;cursor:pointer"; x.onclick = close;
         tb.append(ttl, x);
         const bd = document.createElement("div"); bd.style.cssText = "padding:14px;text-align:center";
-        bd.textContent = `You are the 1,000,000th visitor to ${ctx.domain}! Click OK to claim your prize. (This is a joke from the Dial Up Surfer extension. There is no prize.)`;
+        bd.textContent = `You are the 1,000,000th visitor to ${ctx.domain}! Click OK to claim your prize. (This is a joke from the Kitschscape extension. There is no prize.)`;
         const ok = document.createElement("button"); ok.textContent = "OK";
         ok.style.cssText = "display:block;margin:12px auto 0;padding:2px 24px;background:#c0c0c0;color:#000;border:2px outset #fff;font:13px Arial,sans-serif;cursor:pointer";
         ok.onclick = close;

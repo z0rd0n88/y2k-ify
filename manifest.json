@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Dial Up Surfer",
+  "name": "Kitschscape",
   "version": "1.1",
   "description": "Makes every page look like a 90s website: grey, serif, blue links, plus a random set of kitschy 90s touches per site.",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "background": { "service_worker": "background.js" },
-  "action": { "default_title": "Dial Up Surfer: click to turn off", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" } },
+  "action": { "default_title": "Kitschscape: click to turn off", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" } },
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start" }]
 }
