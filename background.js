@@ -2,7 +2,7 @@ const paintFromStorage = () => chrome.storage.local.get("off").then(r => {
   const off = !!r.off;
   chrome.action.setBadgeText({ text: off ? "off" : "90s" });
   chrome.action.setBadgeBackgroundColor({ color: off ? "#808080" : "#000080" });
-  chrome.action.setTitle({ title: off ? "Kitschscape is OFF: click to turn on" : "Kitschscape is ON: click to turn off" });
+  chrome.action.setTitle({ title: off ? "Y2K-ify is OFF: click to turn on" : "Y2K-ify is ON: click to turn off" });
 });
 paintFromStorage();
 chrome.runtime.onInstalled.addListener(paintFromStorage);

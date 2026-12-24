@@ -1,4 +1,4 @@
-# Kitschscape: effect pool
+# Y2K-ify: effect pool
 
 Every site gets a random sample of these, usually 4 to 7 effects. Picks are saved per domain (subdomains share them) until the browser closes, so every page on a site matches. The next browser session rolls new ones.
 

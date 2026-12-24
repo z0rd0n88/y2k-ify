@@ -1,4 +1,4 @@
-# Kitschscape
+# Y2K-ify
 
 A Chrome extension that makes every website look like it's 1997.
 
@@ -73,7 +73,7 @@ effects:
   p-pizza: off
 ```
 
-After editing, save the file and click the reload arrow for Kitschscape on `chrome://extensions`. Reloading also rolls a fresh random set for every site. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
+After editing, save the file and click the reload arrow for Y2K-ify on `chrome://extensions`. Reloading also rolls a fresh random set for every site. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
 
 ## How it works
 

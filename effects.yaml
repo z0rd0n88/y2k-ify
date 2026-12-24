@@ -1,7 +1,7 @@
-# Kitschscape settings.
+# Y2K-ify settings.
 # These are the defaults. The settings page (right-click the toolbar icon, then Options) saves
 # changes on top of them, and "Reset to defaults" there comes back to this file.
-# If you edit this file, save it, then click the reload arrow for Kitschscape on chrome://extensions.
+# If you edit this file, save it, then click the reload arrow for Y2K-ify on chrome://extensions.
 # (Reloading also rolls a fresh random set for every site.)
 
 # How strongly pages are translated to the 90s: low, medium or high.
