@@ -1,6 +1,16 @@
 # Kitschscape settings.
-# Edit this file, save it, then click the reload arrow for Kitschscape on chrome://extensions.
+# These are the defaults. The settings page (right-click the toolbar icon, then Options) saves
+# changes on top of them, and "Reset to defaults" there comes back to this file.
+# If you edit this file, save it, then click the reload arrow for Kitschscape on chrome://extensions.
 # (Reloading also rolls a fresh random set for every site.)
+
+# How strongly pages are translated to the 90s: low, medium or high.
+# low = colours, fonts and links. medium = low + buttons, text boxes, square corners, scrollbars.
+# high = medium + page structure. The full list is in docs/TRANSLATION_MAP.md.
+strength: medium
+
+# Master switch for the random decorations (everything below).
+effects_enabled: on
 
 # How many random effects each site gets (the range). Set both to the same number for an exact count.
 min_effects: 4

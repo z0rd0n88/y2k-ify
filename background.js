@@ -45,7 +45,20 @@ let cfgPromise = null;
 const loadConfig = () => cfgPromise || (cfgPromise = fetch(chrome.runtime.getURL("effects.yaml"))
   .then(r => r.text()).then(parseYaml).catch(() => { cfgPromise = null; return null; }));
 
+// Settings saved on the options page sit in chrome.storage.local "settings" and win over effects.yaml.
+const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+const merge = (a, b) => {
+  const out = { ...a };
+  for (const k of Object.keys(b || {})) out[k] = isObj(a[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k];
+  return out;
+};
+const getConfig = async () => {
+  const [defaults, saved] = await Promise.all([loadConfig(), chrome.storage.local.get("settings")]);
+  return merge(defaults || {}, isObj(saved.settings) ? saved.settings : {});
+};
+
 // First request for a domain decides its picks; everyone else (even at the same moment) gets the same ones.
+// rev changes each time settings are saved, so a settings change gets fresh picks.
 const inflight = new Map();
 const picksFor = (domain, picks) => {
   if (!inflight.has(domain)) {
@@ -62,12 +75,17 @@ const picksFor = (domain, picks) => {
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!m || sender.id !== chrome.runtime.id) return;
-  if (m.type === "config") {
+  if (m.type === "config") { // defaults + saved settings: what pages use
+    getConfig().then(reply, () => reply(null));
+    return true;
+  }
+  if (m.type === "defaults") { // effects.yaml only: what the options page resets to
     loadConfig().then(reply);
     return true;
   }
   if (m.type === "picks" && typeof m.domain === "string" && Array.isArray(m.picks)) {
-    picksFor(m.domain.slice(0, 100), m.picks.slice(0, 40)).then(reply);
+    const rev = Number(m.rev) || 0;
+    picksFor(rev + ":" + m.domain.slice(0, 100), m.picks.slice(0, 40)).then(reply);
     return true;
   }
 });

@@ -3,47 +3,61 @@
   const html = document.documentElement;
   const BASE_ID = "ninety-ify-style", FX_ID = "ninety-ify-fx";
 
-  // ---------- base 90s look (always on) ----------
-  const BASE_CSS = `
-html,body{background:#c0c0c0!important;color:#000!important}
-body *:not(img):not(video):not(canvas):not(svg):not(svg *):not(picture):not(iframe):not(option){
-  color:#000!important;
-  border-radius:0!important;box-shadow:none!important;text-shadow:none!important;
-  backdrop-filter:none!important;filter:none!important;transition:none!important}
-body *:not(img):not(video):not(canvas):not(svg):not(svg *):not(picture):not(iframe):not(option):not(:empty){
-  background-color:transparent!important;background-image:none!important}
-body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty){
-  background-color:#c0c0c0!important}
-body *:not(i):not(code):not(pre):not(kbd):not(samp):not(svg *):not(pre *):not(code *):not(kbd *):not(samp *):not([class*="icon" i]):not([class*="fa-" i]):not([class*="material" i]):not([class*="glyph" i]):not([class*="symbol" i]):not([class*="emoji" i]){
-  font-family:"Times New Roman",Times,serif!important}
-body{font-size:16px!important;line-height:1.35!important}
-code,pre,kbd,samp{font-family:"Courier New",monospace!important}
-h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}
-a:link,a:link *{color:#0000ee!important;text-decoration:underline!important}
-a:visited,a:visited *{color:#551a8b!important}
-a:active,a:active *{color:#ff0000!important}
-body button,body input[type=button],body input[type=submit],body input[type=reset],body select,body [role=button]{
-  background-color:#c0c0c0!important;background-image:none!important;color:#000!important;
-  border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;
-  padding:2px 8px!important;cursor:pointer}
-button:active,input[type=button]:active,input[type=submit]:active,[role=button]:active{border-style:inset!important}
-input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=image]):not([type=file]),textarea{
-  background-color:#fff!important;color:#000!important;border:2px inset #808080!important;
-  font:13px "Courier New",monospace!important;padding:2px!important}
-hr{border:2px groove #808080!important;background:none!important;height:auto!important}
-td,th{border:1px solid #808080!important}
-::selection{background:#000080!important;color:#fff!important}
-::-webkit-scrollbar{width:16px;height:16px;background:#dfdfdf}
-::-webkit-scrollbar-thumb{background:#c0c0c0;border:2px outset #fff}
-::-webkit-scrollbar-button{background:#c0c0c0;border:2px outset #fff;width:16px;height:16px}
-`;
+  // ---------- translation rules: the base 90s look ----------
+  // Every rule here is listed in docs/TRANSLATION_MAP.md under the same id (a test checks the two match).
+  // [id, level, css]: level is the lowest strength that turns the rule on (1 = low, 2 = medium, 3 = high).
+  // Order matters: later rules win ties, so each level comes after the one below it.
+  const MEDIA = ":not(img):not(video):not(canvas):not(svg):not(svg *):not(picture):not(iframe):not(option)";
+  const NI = ':not(i):not(code):not(pre):not(kbd):not(samp):not(svg *):not(pre *):not(code *):not(kbd *):not(samp *):not([class*="icon" i]):not([class*="fa-" i]):not([class*="material" i]):not([class*="glyph" i]):not([class*="symbol" i]):not([class*="emoji" i])';
+  const BTN = "body button,body input[type=button],body input[type=submit],body input[type=reset],body select,body [role=button]";
+  const TXT = "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=image]):not([type=file]),textarea";
+  const RULES = [
+    // ----- level 1 (low): colours, fonts, links -----
+    ["color.page", 1, `html,body{background:#c0c0c0!important;color:#000!important}`],
+    ["color.text", 1, `body *${MEDIA}{color:#000!important}`],
+    ["color.surface", 1, `body *${MEDIA}:not(:empty){background-color:transparent!important;background-image:none!important}`],
+    ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty){background-color:#c0c0c0!important}`],
+    ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}`],
+    ["color.input", 1, `${TXT}{background-color:#fff!important;color:#000!important;border:1px solid #808080!important}`],
+    ["color.selection", 1, `::selection{background:#000080!important;color:#fff!important}`],
+    ["type.body", 1, `body *${NI}{font-family:"Times New Roman",Times,serif!important}`],
+    ["type.code", 1, `code,pre,kbd,samp{font-family:"Courier New",monospace!important}`],
+    ["link.unvisited", 1, `a:link,a:link *{color:#0000ee!important;text-decoration:underline!important}`],
+    ["link.visited", 1, `a:visited,a:visited *{color:#551a8b!important}`],
+    ["link.active", 1, `a:active,a:active *{color:#ff0000!important}`],
+    // ----- level 2 (medium): controls and surfaces -----
+    ["shape.flat", 2, `body *${MEDIA}{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;filter:none!important}`],
+    ["motion.transitions", 2, `body *${MEDIA}{transition:none!important}`],
+    ["type.metrics", 2, `body{font-size:16px!important;line-height:1.35!important}`],
+    ["type.heading", 2, `h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}`],
+    ["control.button", 2, `${BTN}{border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;padding:2px 8px!important;cursor:pointer}`],
+    ["control.button-press", 2, `button:active,input[type=button]:active,input[type=submit]:active,[role=button]:active{border-style:inset!important}`],
+    ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding:2px!important}`],
+    ["rule.hr", 2, `hr{border:2px groove #808080!important;background:none!important;height:auto!important}`],
+    ["table.cell", 2, `td,th{border:1px solid #808080!important}`],
+    ["chrome.scrollbar", 2, `::-webkit-scrollbar{width:16px;height:16px;background:#dfdfdf}::-webkit-scrollbar-thumb{background:#c0c0c0;border:2px outset #fff}::-webkit-scrollbar-button{background:#c0c0c0;border:2px outset #fff;width:16px;height:16px}`],
+    // ----- level 3 (high): page structure -----
+    ["shape.media-square", 3, `body img,body video{border-radius:0!important}`],
+    ["type.heading-size", 3, `body h1{font-size:2em!important}body h2{font-size:1.5em!important}body h3{font-size:1.17em!important}body h4,body h5,body h6{font-size:1em!important}body h1,body h2,body h3,body h4{line-height:1.2!important}`],
+    ["layout.heading-center", 3, `body h1{text-align:center!important}`],
+    ["layout.heading-rule", 3, `body h2{border-bottom:2px groove #808080!important}`],
+    ["layout.section-rule", 3, `body section+section,body article+article,body footer{border-top:2px groove #808080!important}`],
+    ["layout.footer-center", 3, `body footer{text-align:center!important}`],
+    ["layout.unstick", 3, `[data-dus-unstick]{position:relative!important;top:auto!important}`],
+    ["nav.brackets", 3, `body nav a::before{content:"[ "}body nav a::after{content:" ]"}`],
+    ["list.bullets", 3, `body ul>li:not(nav *):not([role]):not([role] *){list-style:disc inside!important}body ol>li:not(nav *):not([role]):not([role] *){list-style:decimal inside!important}`],
+    ["media.link-border", 3, `body a:link img{outline:2px solid #0000ee!important;outline-offset:-2px}body a:visited img{outline:2px solid #551a8b!important;outline-offset:-2px}`],
+    ["media.video-frame", 3, `body video{outline:3px ridge #c0c0c0!important;outline-offset:-3px}`],
+  ];
+  const LEVELS = { low: 1, medium: 2, high: 3 };
+  const levelOf = v => LEVELS[String(v).toLowerCase()] || 2;
+  const baseCss = level => RULES.filter(r => r[1] <= level).map(r => r[2]).join("\n");
 
   // ---------- kitsch pool ----------
   // P beats the base rules in specificity. All effects only add looks; links, forms and buttons keep working.
   // effects live in an @layer: layered !important beats the page's normal !important, with no class or 8x selector needed
   const P = "html";
   const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const NI = ':not(i):not(code):not(pre):not(kbd):not(samp):not(svg *):not(pre *):not(code *):not(kbd *):not(samp *):not([class*="icon" i]):not([class*="fa-" i]):not([class*="material" i]):not([class*="glyph" i]):not([class*="symbol" i]):not([class*="emoji" i])';
   const H = `${P} body h1,${P} body h2,${P} body h3,${P} body h1 *,${P} body h2 *,${P} body h3 *`;
   const KF = `@keyframes dus-blink{50%{opacity:0}}@keyframes dus-wob{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}@keyframes dus-fall{from{transform:translateY(-8vh) rotate(0)}to{transform:translateY(108vh) rotate(360deg)}}@keyframes dus-tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@keyframes dus-fade{to{opacity:0;transform:translateY(-22px) scale(.4)}}@keyframes dus-pop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){html *{animation:none!important}}`;
   const bg = v => `${P}{background:${v}!important}${P} body{background:transparent!important}`;
@@ -228,12 +242,33 @@ td,th{border:1px solid #808080!important}
   const getPicks = async domain => {
     let cfg = null;
     try { cfg = await chrome.runtime.sendMessage({ type: "config" }); } catch (e) {}
+    if (cfg && cfg.effects_enabled === false) return { picks: [], cfg };
     const mine = samplePicks(cfg);
     try {
-      const r = await chrome.runtime.sendMessage({ type: "picks", domain, picks: mine });
+      // rev changes whenever settings are saved, so new settings get fresh picks
+      const r = await chrome.runtime.sendMessage({ type: "picks", domain, picks: mine, rev: (cfg && cfg._rev) || 0 });
       if (Array.isArray(r) && r.length) return { picks: r.filter(id => isOn(cfg, id)), cfg };
     } catch (e) {}
     return { picks: mine, cfg };
+  };
+  // layout.unstick (high only): find top bars that are fixed or sticky and tag them, so the CSS rule lets them scroll away
+  const unstick = () => {
+    const pass = () => {
+      if (!active) return;
+      for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
+        if (el.hasAttribute("data-dus-unstick")) continue;
+        const pos = getComputedStyle(el).position;
+        if (pos !== "fixed" && pos !== "sticky") continue;
+        const r = el.getBoundingClientRect();
+        if (r.top <= 8 && r.width >= innerWidth * .8 && r.height < innerHeight * .35) el.setAttribute("data-dus-unstick", "");
+      }
+    };
+    const timers = [0, 800, 2500].map(ms => setTimeout(pass, ms));
+    addEventListener("load", pass);
+    undo(() => {
+      timers.forEach(clearTimeout); removeEventListener("load", pass);
+      document.querySelectorAll("[data-dus-unstick]").forEach(e => e.removeAttribute("data-dus-unstick"));
+    });
   };
 
   // ---------- on / off ----------
@@ -253,6 +288,7 @@ td,th{border:1px solid #808080!important}
     document.getElementById(id)?.remove();
   };
   let gen = 0; // bumps on every on/off so a slow on() can tell it was cancelled
+  let quickLevel = 2; // strength from saved settings, known before the full config arrives, so the first paint is right
   const teardown = () => {
     gen++; active = false;
     cleanups.splice(0).forEach(f => { try { f(); } catch (e) {} });
@@ -265,16 +301,24 @@ td,th{border:1px solid #808080!important}
     if (active) return;
     active = true;
     const my = ++gen;
-    addCss(BASE_ID, BASE_CSS);
+    addCss(BASE_ID, baseCss(quickLevel));
     const domain = regDomain();
     const { picks, cfg } = await getPicks(domain);
     if (my !== gen) return;
     ctx = { domain, seed: hash(domain), cfg };
+    const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
+    if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
+    if (level >= 3) unstick();
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }
   };
   const off = () => { teardown(); removeCss(BASE_ID); };
+  const quick = s => { quickLevel = s && s.strength !== undefined ? levelOf(s.strength) : 2; };
 
-  chrome.storage.local.get("off").then(r => (r.off ? off() : on())).catch(() => {});
-  chrome.storage.onChanged.addListener(c => { if (c.off) (c.off.newValue ? off() : on()); });
+  chrome.storage.local.get(["off", "settings"]).then(r => { quick(r.settings); r.off ? off() : on(); }).catch(() => {});
+  chrome.storage.onChanged.addListener(c => {
+    if (c.settings) quick(c.settings.newValue);
+    if (c.off) (c.off.newValue ? off() : on());
+    else if (c.settings && active) { off(); on(); } // settings saved: redo this page with the new ones
+  });
 })();

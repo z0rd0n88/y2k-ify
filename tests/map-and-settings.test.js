@@ -1,0 +1,127 @@
+// Tests for strength levels, saved settings, the options page, and that the map, catalog, yaml and code agree.
+const { chromium } = require('playwright');
+const fs = require('fs'), vm = require('vm');
+const dir = require('path').join(__dirname, '..') + '/';
+const src = fs.readFileSync(dir + 'content.js', 'utf8');
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
+function bg(yaml, stored) {
+  let L = null; const store = {};
+  const chrome = { action: { setBadgeText() {}, setBadgeBackgroundColor() {}, setTitle() {}, onClicked: { addListener() {} } },
+    storage: { local: { get: async () => stored || {}, set: async () => {} }, session: { get: async k => ({ [k]: store[k] }), set: async o => Object.assign(store, o) } },
+    runtime: { id: 'x', getURL: p => p, onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener(f) { L = f; } } } };
+  vm.runInContext(fs.readFileSync(dir + 'background.js', 'utf8'), vm.createContext({ chrome, fetch: async () => ({ text: async () => yaml }), console }));
+  return m => new Promise(r => L(m, { id: 'x' }, r));
+}
+const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const page = `<html><body style="margin:0">
+<header id=hd style="position:fixed;top:0;left:0;width:100%;height:50px;background:#123"><nav><a id=na href="#a">Home</a></nav></header>
+<main style="padding-top:60px"><h1 id=h1 style="font-size:72px">Big</h1><h2 id=h2>Sub</h2>
+<button id=b style="border-radius:8px;background:#06f;color:#fff;font-family:Inter,sans-serif">Go</button>
+<input id=i type=text style="border-radius:8px">
+<img id=im style="border-radius:50%" width=40 height=40 src="${GIF}">
+<a href="#x"><img id=lim width=20 height=20 src="${GIF}"></a>
+<ul><li id=li style="list-style:none">one</li></ul>
+<section>a</section><section id=s2>b</section><p style="height:2000px">tall</p></main><footer id=ft>foot</footer></body></html>`;
+const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComputedStyle(document.getElementById(id), pseudo || null)[prop], [id, prop, pseudo]);
+
+(async () => {
+  const yaml = fs.readFileSync(dir + 'effects.yaml', 'utf8');
+  // ---------- everything agrees ----------
+  const sandbox = { self: {} }; vm.runInContext(fs.readFileSync(dir + 'catalog.js', 'utf8'), vm.createContext(sandbox));
+  const CAT = sandbox.self.DUS_CATALOG, CD = sandbox.self.DUS_CATEGORY_DEFAULTS;
+  const fx = [...src.matchAll(/"([a-z0-9]+-[a-z0-9]+)":\s*\{ cat: "([^"]+)"/g)].map(m => m[1] + '|' + m[2]);
+  ok(fx.length === 47 && same(fx, Object.entries(CAT).map(([k, v]) => k + '|' + v[0])), 'catalog.js matches the 47 effects in content.js');
+  const defaults = await bg(yaml)({ type: 'defaults' });
+  ok(same(Object.keys(defaults.effects), Object.keys(CAT)), 'effects.yaml lists the same effects');
+  ok(defaults.strength === 'medium' && defaults.effects_enabled === true, 'yaml defaults: strength medium, effects on');
+  const dr = src.match(/const DEFAULT_RULES = \{([\s\S]*?)\};/)[1];
+  const drs = [...dr.matchAll(/"([^"]+)": \[([.\d]+), (\d)\]/g)].map(m => m[1] + '|' + Number(m[2]) + '|' + m[3]);
+  ok(same(drs, Object.entries(CD).map(([k, v]) => k + '|' + v[0] + '|' + v[1])), 'category defaults match in catalog.js and content.js');
+  const rules = [...src.matchAll(/^    \["([a-z]+\.[a-z-]+)", ([123]), `/gm)].map(m => m[1] + '|' + ['', 'Low', 'Medium', 'High'][m[2]]);
+  let doc = ''; try { doc = fs.readFileSync(dir + 'docs/TRANSLATION_MAP.md', 'utf8'); } catch (e) {}
+  const docRules = [...doc.matchAll(/^\| `([a-z]+\.[a-z-]+)` \| (Low|Medium|High) \|/gm)].map(m => m[1] + '|' + m[2]);
+  ok(rules.length === 33 && same(rules, docRules), `translation map lists the same ${rules.length} rules and levels as the code (doc has ${docRules.length})`);
+  if (!same(rules, docRules)) console.log('  only in code:', rules.filter(r => !docRules.includes(r)), 'only in doc:', docRules.filter(r => !rules.includes(r)));
+  const docFx = [...doc.matchAll(/^\| `([a-z0-9]+-[a-z0-9]+)` \|/gm)].map(m => m[1]);
+  ok(same(docFx, Object.keys(CAT)), 'translation map lists all 47 decorations');
+
+  // ---------- background: saved settings win over yaml ----------
+  const send = bg(yaml, { settings: { strength: 'high', effects: { 'p-pizza': false }, _rev: 5 } });
+  const cfg = await send({ type: 'config' });
+  ok(cfg.strength === 'high' && cfg.effects['p-pizza'] === false && cfg.effects['bg-stars'] === true && cfg.min_effects === 4, 'saved settings are laid over the yaml defaults');
+  ok((await send({ type: 'defaults' })).strength === 'medium', 'defaults message ignores saved settings');
+  const p1 = await send({ type: 'picks', domain: 'a.com', picks: ['x'], rev: 1 });
+  const p1b = await send({ type: 'picks', domain: 'a.com', picks: ['z'], rev: 1 });
+  const p2 = await send({ type: 'picks', domain: 'a.com', picks: ['y'], rev: 2 });
+  ok(p1[0] === 'x' && p1b[0] === 'x' && p2[0] === 'y', 'picks hold per site, and a settings save (new rev) gets new picks');
+
+  // ---------- strength levels on a page ----------
+  const b = await chromium.launch();
+  const open = async (strength, extra) => {
+    const p = await b.newPage({ viewport: { width: 900, height: 500 } });
+    p.__errs = []; p.on('pageerror', e => p.__errs.push(e.message));
+    await p.setContent(page);
+    await p.evaluate(`window.__cfg=${JSON.stringify(Object.assign({ strength, effects_enabled: false }, extra || {}))};window.__msgs=[];
+      window.chrome={storage:{local:{get:async()=>({settings:{strength:window.__cfg.strength}})},onChanged:{addListener(f){window.__fire=f}}},
+      runtime:{sendMessage:async m=>{window.__msgs.push(m);return m.type==='config'?window.__cfg:undefined}}};`);
+    await p.evaluate(src); await p.waitForTimeout(250);
+    return p;
+  };
+  let p = await open('low');
+  ok(await cs(p, 'b', 'borderTopLeftRadius') === '8px' && await cs(p, 'b', 'borderTopStyle') === 'solid', 'low: buttons keep their shape (round corners, thin solid border)');
+  ok((await cs(p, 'b', 'fontFamily')).includes('Times') && await cs(p, 'b', 'color') === 'rgb(0, 0, 0)', 'low: 90s font and black text');
+  ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(192, 192, 192)' && await cs(p, 'na', 'color') === 'rgb(0, 0, 238)', 'low: grey page, blue links');
+  ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'im', 'borderTopLeftRadius') === '50%', 'low: heading size and round images untouched');
+  console.log('  info low button bg:', await cs(p, 'b', 'backgroundColor'));
+  await p.close();
+  p = await open('medium');
+  ok(await cs(p, 'b', 'borderTopLeftRadius') === '0px' && await cs(p, 'b', 'borderTopStyle') === 'outset', 'medium: square outset buttons');
+  ok(await cs(p, 'i', 'borderTopStyle') === 'inset', 'medium: inset text boxes');
+  ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'im', 'borderTopLeftRadius') === '50%' && await cs(p, 'hd', 'position') === 'fixed', 'medium: structure untouched (heading size, round image, fixed header)');
+  console.log('  info medium button bg / font:', await cs(p, 'b', 'backgroundColor'), '/', await cs(p, 'b', 'fontFamily'), await cs(p, 'b', 'fontSize'));
+  await p.close();
+  p = await open('high');
+  ok(await cs(p, 'h1', 'fontSize') === '32px' && await cs(p, 'h1', 'textAlign') === 'center', 'high: small centered main heading');
+  ok(await cs(p, 'im', 'borderTopLeftRadius') === '0px', 'high: square images');
+  ok(await cs(p, 'li', 'listStyleType') === 'disc', 'high: list bullets back');
+  ok(await cs(p, 's2', 'borderTopStyle') === 'groove' && await cs(p, 'ft', 'textAlign') === 'center' && await cs(p, 'h2', 'borderBottomStyle') === 'groove', 'high: rules between sections, under h2, centered footer');
+  ok((await cs(p, 'na', 'content', '::before')).includes('[') , 'high: bracketed nav links');
+  ok(await cs(p, 'lim', 'outlineStyle') === 'solid', 'high: linked images get a link-coloured border');
+  ok(await p.evaluate(() => document.getElementById('hd').hasAttribute('data-dus-unstick')) && await cs(p, 'hd', 'position') === 'relative', 'high: fixed top bar scrolls away');
+  await p.evaluate(() => document.getElementById('b').click === undefined);
+  // live settings change: high -> low
+  await p.evaluate(() => { window.__cfg.strength = 'low'; window.__fire({ settings: { newValue: { strength: 'low' } } }); });
+  await p.waitForTimeout(250);
+  ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'b', 'borderTopLeftRadius') === '8px' && await cs(p, 'hd', 'position') === 'fixed' && !(await p.evaluate(() => document.getElementById('hd').hasAttribute('data-dus-unstick'))), 'saving settings re-translates open pages (high to low undoes everything)');
+  ok((await p.evaluate(() => document.adoptedStyleSheets.length)) === 2, 'still exactly 2 sheets after a live change');
+  ok(!(await p.evaluate(() => window.__msgs.some(m => m.type === 'picks'))) && (await p.evaluate(() => document.querySelectorAll('[data-dus]').length)) === 0, 'decorations off: nothing picked, nothing added');
+  await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
+  ok((await p.evaluate(() => document.adoptedStyleSheets.length)) === 0, 'toolbar off still removes everything');
+  ok(p.__errs.length === 0, 'no page errors: ' + p.__errs.join('; '));
+  await p.close();
+  p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
+  ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');
+  await p.close();
+
+  // ---------- options page ----------
+  const o = await b.newPage({ viewport: { width: 900, height: 900 } });
+  const oerrs = []; o.on('pageerror', e => oerrs.push(e.message));
+  await o.addInitScript(`window.__saved={};window.chrome={runtime:{getManifest:()=>({name:'Test Name'}),sendMessage:async m=>m.type==='defaults'?${JSON.stringify(defaults)}:undefined},
+    storage:{local:{get:async()=>({settings:window.__saved.settings}),set:async o=>{Object.assign(window.__saved,o)},remove:async k=>{delete window.__saved[k];window.__removed=true}}}};`);
+  await o.goto('file://' + dir + 'options.html'); await o.waitForTimeout(300);
+  ok(await o.title() === 'Test Name settings', 'options page takes its name from the manifest');
+  ok((await o.locator('[data-fx]').count()) === 47 && (await o.locator('[data-chance]').count()) === 10 && (await o.locator('[data-tune]').count()) === 6, 'options page shows 47 decorations, 10 categories, 6 tuning numbers');
+  ok(await o.locator('[name=strength][value=medium]').isChecked() && await o.locator('#effects_enabled').isChecked(), 'options page starts from the yaml defaults');
+  await o.locator('[name=strength][value=high]').check(); await o.waitForTimeout(100);
+  ok(await o.evaluate(() => window.__saved.settings && window.__saved.settings.strength === 'high' && window.__saved.settings._rev > 0), 'picking High saves it');
+  await o.locator('[data-fx="p-pizza"]').uncheck(); await o.locator('#min_effects').fill('9'); await o.locator('#min_effects').blur(); await o.waitForTimeout(100);
+  ok(await o.evaluate(() => { const s = window.__saved.settings; return s.effects['p-pizza'] === false && s.effects['bg-stars'] === true && s.min_effects === 9 && s.max_effects === 9 && s.categories.Popup.chance === 0.1 && s.settings.falling_count === 16; }), 'effect toggle and counts save (max is raised to meet min)');
+  await o.locator('#reset').click(); await o.waitForTimeout(100);
+  ok(await o.evaluate(() => window.__removed === true && !window.__saved.settings) && await o.locator('[name=strength][value=medium]').isChecked() && await o.locator('[data-fx="p-pizza"]').isChecked(), 'reset clears saved settings and shows defaults');
+  ok(oerrs.length === 0, 'options page has no errors: ' + oerrs.join('; '));
+  await b.close();
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})();
