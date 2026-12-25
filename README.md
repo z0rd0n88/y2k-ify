@@ -99,4 +99,4 @@ No data is collected, sent or shared. It never reads page text, forms or cookies
 
 ## License
 
-No license has been chosen yet.
+[MIT](LICENSE).
