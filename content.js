@@ -62,8 +62,8 @@
   const H = `${P} body h1,${P} body h2,${P} body h3,${P} body h1 *,${P} body h2 *,${P} body h3 *`;
   const KF = `@keyframes dus-blink{50%{opacity:0}}@keyframes dus-wob{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}@keyframes dus-fall{from{transform:translateY(-8vh) rotate(0)}to{transform:translateY(108vh) rotate(360deg)}}@keyframes dus-tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@keyframes dus-fade{to{opacity:0;transform:translateY(-22px) scale(.4)}}@keyframes dus-pop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){[data-dus],[data-dus] *{animation:none!important}}`;
   // Reduced motion stops the extension's own motion only; the page's animations are never switched off (they may be what reveals its content).
-  // AN is the animation for a decoration that sits on a page element: left out when the reader asked for reduced motion.
-  const AN = v => RM ? "" : `animation:${v};`;
+  // MOVING wraps the moving part of a decoration that sits on a page element: it applies only while the reader has not asked for reduced motion.
+  const MOVING = css => `@media (prefers-reduced-motion:no-preference){${css}}`;
   const bg = v => `${P}{background:${v}!important}${P} body{background:transparent!important}`;
 
   let ctx = null; // { domain, seed, cfg } set when effects start
@@ -83,9 +83,9 @@
     "font-fancy":  { cat: "Fonts", css: `${P} body *${NI}{font-family:Papyrus,Impact,fantasy!important}` },
     // ----- headings -----
     "h-rainbow":   { cat: "Headings", css: `${H}{color:transparent!important;background-image:linear-gradient(90deg,#f00,#f80,#fc0,#0a0,#09f,#60f,#f0a)!important;-webkit-background-clip:text!important;background-clip:text!important}` },
-    "h-wobble":    { cat: "Headings", css: `${P} body h1,${P} body h2{${AN("dus-wob 2.5s ease-in-out infinite!important")}transform-origin:left center}` },
-    "h-new":       { cat: "Headings", css: `${P} body h1::after{content:" NEW!";color:#f00;font:bold .4em Arial,sans-serif;vertical-align:super;${AN("dus-blink 1s steps(2) infinite")}}` },
-    "h-cursor":    { cat: "Headings", css: `${P} body h2::after{content:"_";${AN("dus-blink 1s steps(2) infinite")}}` },
+    "h-wobble":    { cat: "Headings", css: MOVING(`${P} body h1,${P} body h2{animation:dus-wob 2.5s ease-in-out infinite!important;transform-origin:left center}`) },
+    "h-new":       { cat: "Headings", css: `${P} body h1::after{content:" NEW!";color:#f00;font:bold .4em Arial,sans-serif;vertical-align:super}` + MOVING(`${P} body h1::after{animation:dus-blink 1s steps(2) infinite}`) },
+    "h-cursor":    { cat: "Headings", css: `${P} body h2::after{content:"_"}` + MOVING(`${P} body h2::after{animation:dus-blink 1s steps(2) infinite}`) },
     "h-caps":      { cat: "Headings", css: `${P} body h1,${P} body h2{text-transform:uppercase!important;letter-spacing:2px!important}` },
     "h-center":    { cat: "Headings", css: `${P} body h1{text-align:center!important}` },
     "h-wavy":      { cat: "Headings", css: `${P} body h1,${P} body h2{text-decoration:underline wavy #f0f!important}` },
@@ -94,7 +94,7 @@
     // ----- links & text -----
     "l-wavy":      { cat: "Links and text", css: `${P} body a:link,${P} body a:visited{text-decoration:underline wavy!important}` },
     "l-hover":     { cat: "Links and text", css: `${P} body a:hover,${P} body a:hover *{background-color:#ffff00!important;color:#f00!important}` },
-    "l-blinkbold": { cat: "Links and text", css: `${P} body b,${P} body strong{${AN("dus-blink 1.2s steps(2) infinite")}}` },
+    "l-blinkbold": { cat: "Links and text", css: MOVING(`${P} body b,${P} body strong{animation:dus-blink 1.2s steps(2) infinite}`) },
     "l-pink":      { cat: "Links and text", css: `${P} body a:visited,${P} body a:visited *{color:#ff00cc!important}` },
     "l-highlight": { cat: "Links and text", css: `${P} body mark,${P} body strong{background-color:#ffff66!important}` },
     // ----- mouse -----
@@ -255,51 +255,52 @@
     } catch (e) {}
     return { picks: mine, cfg };
   };
-  // layout.unstick (high only): find top bars that are fixed or sticky and tag them, so the CSS rule lets them scroll away.
-  // A fixed bar becomes absolute: it stays at the top of the page and takes no room, so nothing else moves.
-  // A sticky bar is already in the page flow, so it becomes relative.
-  const locked = e => /hidden|clip/.test(getComputedStyle(e).overflowY);
-  // as position:absolute a bar is placed against its nearest positioned ancestor, not the window: only fine if that ancestor starts at the top left of the page
-  const staysPut = (el, r) => {
-    for (let a = el.parentElement; a && a !== html; a = a.parentElement) {
-      if (getComputedStyle(a).position === "static") continue;
-      const b = a.getBoundingClientRect();
-      return Math.abs(b.top + scrollY) < 2 && Math.abs(b.left + scrollX) < 2 && b.width >= r.width - 1;
-    }
-    return true;
-  };
-  // run a tagging pass at load, 0.8s and 2.5s; remove the tags again on teardown
+  // Two high-only rules need JavaScript to tag the elements CSS cannot find by itself: layout.unstick and list.bullets.
+  // A tagging pass runs at load, 0.8s, 2.5s and when the window is resized. Each pass judges every element afresh,
+  // so a tag is taken back when the site changes the element. All tags are removed on teardown.
   const tagging = (attr, pass) => {
     const go = () => { if (active && document.body) pass(); };
     const timers = [0, 800, 2500].map(ms => setTimeout(go, ms));
-    addEventListener("load", go);
+    addEventListener("load", go); addEventListener("resize", go);
     undo(() => {
-      timers.forEach(clearTimeout); removeEventListener("load", go);
+      timers.forEach(clearTimeout); removeEventListener("load", go); removeEventListener("resize", go);
       document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
   };
-  // list.bullets (high only): tag lists the site still lays out as plain lists, so the CSS rule gives only those their bullets back.
+  // list.bullets: tag lists the site still lays out as plain lists, so the CSS rule gives only those their bullets back.
   // Menus built from lists (flex, grid, floated or inline items) are not tagged: a bullet there makes items wider and can wrap them out of sight.
+  const plainList = l => {
+    const li = l.querySelector(":scope>li");
+    if (!li || l.closest("nav,[role]") || getComputedStyle(l).display !== "block") return false;
+    const st = getComputedStyle(li);
+    return st.display === "list-item" && st.float === "none";
+  };
   const bullets = () => tagging("data-dus-list", () => {
-    for (const l of document.querySelectorAll("body ul:not([data-dus-list]),body ol:not([data-dus-list])")) {
-      const li = l.querySelector(":scope>li");
-      if (!li || l.closest("nav,[role]") || getComputedStyle(l).display !== "block") continue;
-      const st = getComputedStyle(li);
-      if (st.display === "list-item" && st.float === "none") l.setAttribute("data-dus-list", "");
-    }
+    for (const l of document.querySelectorAll("body ul,body ol")) l.toggleAttribute("data-dus-list", plainList(l));
   });
+  // layout.unstick: tag top bars that are fixed or sticky, so the CSS rule lets them scroll away.
+  // A fixed bar becomes absolute: it stays at the top of the page and takes no room, so nothing else moves.
+  // A sticky bar is already in the page flow, so it becomes relative.
+  const locked = e => /hidden|clip/.test(getComputedStyle(e).overflowY);
   const unstick = () => tagging("data-dus-unstick", () => {
-    if (locked(html) || locked(document.body)) return; // a page that cannot scroll has nothing to scroll away
+    // take every tag back first: the bar must be judged as the site styles it now, not as our rule left it
+    document.querySelectorAll("[data-dus-unstick]").forEach(e => e.removeAttribute("data-dus-unstick"));
+    // a page that cannot scroll has nothing to scroll away (body's overflow only locks the page when html leaves its own at visible)
+    if (locked(html) || (getComputedStyle(html).overflowY === "visible" && locked(document.body))) return;
     for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
-      if (el.hasAttribute("data-dus-unstick") || el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
+      if (el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
       const st = getComputedStyle(el), pos = st.position;
       if (pos !== "fixed" && pos !== "sticky") continue;
       // never reveal a bar the site is hiding: it must be on screen and visible right now
       if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
       const r = el.getBoundingClientRect();
       if (!(r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
-      if (pos === "fixed" && !staysPut(el, r)) continue;
       el.setAttribute("data-dus-unstick", pos);
+      if (pos !== "fixed") continue;
+      // As position:absolute the bar is placed and sized against its nearest positioned ancestor, not the window.
+      // Keep the tag only if the bar is still the same size and at the same place on the page; otherwise leave it fixed.
+      const a = el.getBoundingClientRect();
+      if (Math.abs(a.top + scrollY - r.top) > 1 || Math.abs(a.left + scrollX - r.left) > 1 || Math.abs(a.width - r.width) > 1 || Math.abs(a.height - r.height) > 1) el.removeAttribute("data-dus-unstick");
     }
   });
 

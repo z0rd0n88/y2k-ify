@@ -128,10 +128,11 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   const measure = async (strength, html, scrollTo = 0) => {
     const q = await open(strength, null, { html });
     if (scrollTo) await q.evaluate(y => scrollTo(0, y), scrollTo);
-    const r = await q.evaluate(() => Object.fromEntries(['hd', 'mn'].map(id => { const e = document.getElementById(id), b = e.getBoundingClientRect();
-      return [id, { docTop: Math.round(b.top + scrollY), viewTop: Math.round(b.top), tagged: e.hasAttribute('data-dus-unstick'), pos: getComputedStyle(e).position }]; })));
+    const r = await rects(q);
     await q.close(); return r;
   };
+  const rects = q => q.evaluate(() => Object.fromEntries(['hd', 'mn'].map(id => { const e = document.getElementById(id), b = e.getBoundingClientRect();
+    return [id, { docTop: Math.round(b.top + scrollY), viewTop: Math.round(b.top), height: Math.round(b.height), tagged: e.hasAttribute('data-dus-unstick'), pos: getComputedStyle(e).position }]; })));
   let m = await measure('high', barPage('top:-80px'));
   ok(!m.hd.tagged && m.hd.docTop === -80, `high: a bar parked above the screen stays hidden (top ${m.hd.docTop}, tagged ${m.hd.tagged})`);
   m = await measure('high', barPage('top:0;opacity:0'));
@@ -154,6 +155,22 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   m = await measure('high', barPage('top:0;position:sticky', 'first'));
   ok(m.hd.tagged && m.hd.pos === 'relative' && m.hd.docTop === 0, `high: a sticky top bar still becomes relative, in place (position ${m.hd.pos}, top ${m.hd.docTop})`);
 
+  // cases where position:absolute would not put the bar where position:fixed had it: the bar must be left fixed
+  const tall = '<main id=mn style="padding-top:60px"><h1>Title</h1><p style="height:3000px">tall</p></main>';
+  m = await measure('high', `<html><body style="margin:0"><div style="position:relative"><header id=hd class="site-fixed" style="position:fixed;top:0;left:0;width:100%;height:12%"><a href="#m">Menu</a></header>${tall}</div></body></html>`);
+  ok(!m.hd.tagged && m.hd.height === 60, `high: a bar with a percentage height inside a positioned box keeps its size (height ${m.hd.height}, tagged ${m.hd.tagged})`);
+  m = await measure('high', `<html><body style="margin:0;position:relative">${tall}<header id=hd class="site-fixed" style="position:fixed;left:0;right:0;bottom:calc(100vh - 50px);height:50px">Menu</header></body></html>`);
+  ok(!m.hd.tagged && m.hd.docTop === 0, `high: a top bar placed with bottom stays at the top (top ${m.hd.docTop}, tagged ${m.hd.tagged})`);
+  m = await measure('high', `<html style="overflow-y:scroll"><body style="margin:0;overflow:hidden"><header id=hd class="site-fixed" style="position:fixed;top:0;left:0;width:100%;height:50px">Menu</header>${tall}</body></html>`);
+  ok(m.hd.tagged, `high: body overflow hidden does not count as scroll-locked when html itself scrolls (tagged ${m.hd.tagged})`);
+  // the site stops fixing the bar (here: below a breakpoint) after it was tagged
+  p = await open('high', null, { html: `<html><head><style>#hd{height:50px}@media(min-width:800px){#hd{position:fixed;top:0;left:0;right:0}#mn{padding-top:50px}}</style></head><body style="margin:0"><header id=hd>Menu</header><main id=mn><p style="height:3000px">tall</p></main></body></html>` });
+  const wide = await rects(p);
+  await p.setViewportSize({ width: 700, height: 500 }); await p.waitForTimeout(200);
+  m = await rects(p);
+  ok(wide.hd.tagged && !m.hd.tagged && m.hd.pos === 'static' && m.mn.docTop >= m.hd.height, `high: a bar the site stops fixing is released and the content sits below it (was tagged ${wide.hd.tagged}; now position ${m.hd.pos}, bar height ${m.hd.height}, content top ${m.mn.docTop})`);
+  await p.close();
+
   // ---------- list.bullets must leave menus built from lists alone ----------
   const items = css => [1, 2, 3, 4, 5].map(n => `<li ${n === 1 ? 'id=__ID__' : ''} style="${css}"><a href="#${n}">Item ${n}</a></li>`).join('');
   const listPage = `<html><body style="margin:0">
@@ -173,6 +190,11 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   for (const id of ['flex', 'grid', 'float', 'inline'])
     ok(lh[id].type === 'none' && lh[id].width === lm[id].width, `high: a ${id} menu built from a list gets no bullets and keeps its width (${lh[id].type}, ${lm[id].width}px to ${lh[id].width}px)`);
   ok(lh.plain.type === 'disc' && lh.numbered.type === 'decimal', `high: plain lists still get bullets and numbers back (${lh.plain.type}, ${lh.numbered.type})`);
+  // a list that turns into a flex menu after the first pass (a page script at 300ms)
+  p = await open('high', null, { wait: 1100, html: `<html><body><ul id=late style="list-style:none;margin:0;padding:0"><li id=l1><a href="#1">One</a></li><li><a href="#2">Two</a></li></ul>
+    <script>setTimeout(() => { document.getElementById('late').style.display = 'flex'; }, 300);</script></body></html>` });
+  ok(await cs(p, 'l1', 'listStyleType') === 'none', 'high: a list that becomes a flex menu later loses its bullets again (' + await cs(p, 'l1', 'listStyleType') + ')');
+  await p.close();
 
   // ---------- reduced motion must not switch off the page's own animations ----------
   const motionPage = `<html><head><style>@keyframes rv{to{opacity:1}}</style></head><body><h1 id=mh>Title</h1><h2 id=mh2>Sub</h2><p><b id=mb>bold</b></p>
@@ -190,12 +212,25 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     'reduced motion: decorations on page elements show but do not blink (NEW! ' + await anim(p, 'mh', '::after') + ', bold ' + await anim(p, 'mb') + ')');
   ok(await p.evaluate(() => { const t = document.querySelector('[data-dus] span'); return !!t && getComputedStyle(t).animationName === 'none'; }), 'reduced motion: the marquee does not move');
   await p.close();
-  p = await open('medium', only(['h-wobble', 'h-cursor']), { html: motionPage, reducedMotion: 'reduce', wait: 300 });
-  ok(await anim(p, 'mh') === 'none' && await anim(p, 'mh2', '::after') === 'none', 'reduced motion: headings do not wobble and the cursor does not blink (' + await anim(p, 'mh') + ', ' + await anim(p, 'mh2', '::after') + ')');
+  // h-wobble and h-cursor share a category, so each gets its own page to be sure it is picked
+  p = await open('medium', only(['h-wobble']), { html: motionPage, reducedMotion: 'reduce', wait: 300 });
+  ok(await anim(p, 'mh') === 'none', 'reduced motion: headings do not wobble (' + await anim(p, 'mh') + ')');
+  await p.close();
+  p = await open('medium', only(['h-cursor']), { html: motionPage, reducedMotion: 'reduce', wait: 300 });
+  ok((await cs(p, 'mh2', 'content', '::after')).includes('_') && await anim(p, 'mh2', '::after') === 'none', 'reduced motion: the heading cursor shows but does not blink (' + await anim(p, 'mh2', '::after') + ')');
   await p.close();
   p = await open('medium', only(['h-new', 'l-blinkbold']), { html: motionPage, wait: 300 });
   ok(await anim(p, 'mh', '::after') === 'dus-blink' && await anim(p, 'mb') === 'dus-blink', 'normal motion: the same decorations still blink');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  ok(await anim(p, 'mh', '::after') === 'none' && await anim(p, 'mb') === 'none', 'reduced motion switched on after load: the blinking stops (' + await anim(p, 'mh', '::after') + ', ' + await anim(p, 'mb') + ')');
   await p.close();
+  for (const [fx, id, pseudo, name] of [['h-wobble', 'mh', null, 'dus-wob'], ['h-cursor', 'mh2', '::after', 'dus-blink']]) {
+    p = await open('medium', only([fx]), { html: motionPage, wait: 300 });
+    const before = await anim(p, id, pseudo);
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    ok(before === name && await anim(p, id, pseudo) === 'none', `reduced motion switched on after load: ${fx} stops (${before} to ${await anim(p, id, pseudo)})`);
+    await p.close();
+  }
 
   p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
   ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');
