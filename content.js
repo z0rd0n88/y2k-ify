@@ -46,7 +46,7 @@
     ["layout.footer-center", 3, `body footer{text-align:center!important}`],
     ["layout.unstick", 3, `[data-dus-unstick=fixed]{position:absolute!important}[data-dus-unstick=sticky]{position:relative!important;top:auto!important}`],
     ["nav.brackets", 3, `body nav a::before{content:"[ "}body nav a::after{content:" ]"}`],
-    ["list.bullets", 3, `body ul>li:not(nav *):not([role]):not([role] *){list-style:disc inside!important}body ol>li:not(nav *):not([role]):not([role] *){list-style:decimal inside!important}`],
+    ["list.bullets", 3, `body ul[data-dus-list]>li:not([role]){list-style:disc inside!important}body ol[data-dus-list]>li:not([role]){list-style:decimal inside!important}`],
     ["media.link-border", 3, `body a:link img{outline:2px solid #0000ee!important;outline-offset:-2px}body a:visited img{outline:2px solid #551a8b!important;outline-offset:-2px}`],
     ["media.video-frame", 3, `body video{outline:3px ridge #c0c0c0!important;outline-offset:-3px}`],
   ];
@@ -265,28 +265,40 @@
     }
     return true;
   };
-  const unstick = () => {
-    const pass = () => {
-      if (!active || !document.body || locked(html) || locked(document.body)) return; // a page that cannot scroll has nothing to scroll away
-      for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
-        if (el.hasAttribute("data-dus-unstick") || el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
-        const st = getComputedStyle(el), pos = st.position;
-        if (pos !== "fixed" && pos !== "sticky") continue;
-        // never reveal a bar the site is hiding: it must be on screen and visible right now
-        if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
-        const r = el.getBoundingClientRect();
-        if (!(r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
-        if (pos === "fixed" && !staysPut(el, r)) continue;
-        el.setAttribute("data-dus-unstick", pos);
-      }
-    };
-    const timers = [0, 800, 2500].map(ms => setTimeout(pass, ms));
-    addEventListener("load", pass);
+  // run a tagging pass at load, 0.8s and 2.5s; remove the tags again on teardown
+  const tagging = (attr, pass) => {
+    const go = () => { if (active && document.body) pass(); };
+    const timers = [0, 800, 2500].map(ms => setTimeout(go, ms));
+    addEventListener("load", go);
     undo(() => {
-      timers.forEach(clearTimeout); removeEventListener("load", pass);
-      document.querySelectorAll("[data-dus-unstick]").forEach(e => e.removeAttribute("data-dus-unstick"));
+      timers.forEach(clearTimeout); removeEventListener("load", go);
+      document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
   };
+  // list.bullets (high only): tag lists the site still lays out as plain lists, so the CSS rule gives only those their bullets back.
+  // Menus built from lists (flex, grid, floated or inline items) are not tagged: a bullet there makes items wider and can wrap them out of sight.
+  const bullets = () => tagging("data-dus-list", () => {
+    for (const l of document.querySelectorAll("body ul:not([data-dus-list]),body ol:not([data-dus-list])")) {
+      const li = l.querySelector(":scope>li");
+      if (!li || l.closest("nav,[role]") || getComputedStyle(l).display !== "block") continue;
+      const st = getComputedStyle(li);
+      if (st.display === "list-item" && st.float === "none") l.setAttribute("data-dus-list", "");
+    }
+  });
+  const unstick = () => tagging("data-dus-unstick", () => {
+    if (locked(html) || locked(document.body)) return; // a page that cannot scroll has nothing to scroll away
+    for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
+      if (el.hasAttribute("data-dus-unstick") || el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
+      const st = getComputedStyle(el), pos = st.position;
+      if (pos !== "fixed" && pos !== "sticky") continue;
+      // never reveal a bar the site is hiding: it must be on screen and visible right now
+      if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
+      const r = el.getBoundingClientRect();
+      if (!(r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
+      if (pos === "fixed" && !staysPut(el, r)) continue;
+      el.setAttribute("data-dus-unstick", pos);
+    }
+  });
 
   // ---------- on / off ----------
   // Styles go in adoptedStyleSheets: immune to head swaps, page CSP and a missing <head>. Falls back to a <style> tag.
@@ -325,7 +337,7 @@
     ctx = { domain, seed: hash(domain), cfg };
     const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
     if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
-    if (level >= 3) unstick();
+    if (level >= 3) { unstick(); bullets(); }
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }
   };

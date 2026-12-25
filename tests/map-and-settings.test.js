@@ -112,6 +112,7 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   await p.evaluate(() => { window.__cfg.strength = 'low'; window.__fire({ settings: { newValue: { strength: 'low' } } }); });
   await p.waitForTimeout(250);
   ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'b', 'borderTopLeftRadius') === '8px' && await cs(p, 'hd', 'position') === 'fixed' && !(await p.evaluate(() => document.getElementById('hd').hasAttribute('data-dus-unstick'))), 'saving settings re-translates open pages (high to low undoes everything)');
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-list],[data-dus-unstick]').length)) === 0 && await cs(p, 'li', 'listStyleType') === 'none', 'high to low removes the list and top bar tags');
   ok((await p.evaluate(() => document.adoptedStyleSheets.length)) === 2, 'still exactly 2 sheets after a live change');
   ok(!(await p.evaluate(() => window.__msgs.some(m => m.type === 'picks'))) && (await p.evaluate(() => document.querySelectorAll('[data-dus]').length)) === 0, 'decorations off: nothing picked, nothing added');
   await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
@@ -152,6 +153,26 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(!m.hd.tagged && m.hd.viewTop === 0, `high: a fixed bar inside a positioned box lower down is left alone (window top ${m.hd.viewTop}, tagged ${m.hd.tagged})`);
   m = await measure('high', barPage('top:0;position:sticky', 'first'));
   ok(m.hd.tagged && m.hd.pos === 'relative' && m.hd.docTop === 0, `high: a sticky top bar still becomes relative, in place (position ${m.hd.pos}, top ${m.hd.docTop})`);
+
+  // ---------- list.bullets must leave menus built from lists alone ----------
+  const items = css => [1, 2, 3, 4, 5].map(n => `<li ${n === 1 ? 'id=__ID__' : ''} style="${css}"><a href="#${n}">Item ${n}</a></li>`).join('');
+  const listPage = `<html><body style="margin:0">
+    <ul style="display:flex;list-style:none;margin:0;padding:0">${items('').replace('__ID__', 'flex')}</ul>
+    <ul style="display:grid;grid-template-columns:repeat(5,auto);list-style:none;margin:0;padding:0">${items('').replace('__ID__', 'grid')}</ul>
+    <ul style="list-style:none;margin:0;padding:0;overflow:hidden">${items('float:left').replace('__ID__', 'float')}</ul>
+    <ul style="list-style:none;margin:0;padding:0">${items('display:inline-block').replace('__ID__', 'inline')}</ul>
+    <ul style="list-style:none;margin:0;padding:0">${items('').replace('__ID__', 'plain')}</ul>
+    <ol style="list-style:none;margin:0;padding:0">${items('').replace('__ID__', 'numbered')}</ol></body></html>`;
+  const lists = async strength => {
+    const q = await open(strength, null, { html: listPage });
+    const r = await q.evaluate(() => Object.fromEntries(['flex', 'grid', 'float', 'inline', 'plain', 'numbered'].map(id => { const e = document.getElementById(id);
+      return [id, { type: getComputedStyle(e).listStyleType, width: Math.round(e.getBoundingClientRect().width) }]; })));
+    await q.close(); return r;
+  };
+  const lm = await lists('medium'), lh = await lists('high');
+  for (const id of ['flex', 'grid', 'float', 'inline'])
+    ok(lh[id].type === 'none' && lh[id].width === lm[id].width, `high: a ${id} menu built from a list gets no bullets and keeps its width (${lh[id].type}, ${lm[id].width}px to ${lh[id].width}px)`);
+  ok(lh.plain.type === 'disc' && lh.numbered.type === 'decimal', `high: plain lists still get bullets and numbers back (${lh.plain.type}, ${lh.numbered.type})`);
 
   p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
   ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');

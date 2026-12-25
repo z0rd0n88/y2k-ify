@@ -30,7 +30,7 @@ Every rule must follow these. If a new rule breaks one, it does not go in.
 4. **Never change `display`, `visibility` or page animations.** Many sites reveal content with an animation or a class swap. Turning those off can leave content hidden for good.
 5. **Media is content.** Images, video, canvas and SVG are never recoloured or hidden. Rules may put a frame around them, nothing more.
 6. **Levels stack.** Medium is Low plus more rules. High is Medium plus more rules. No rule is switched off by a higher level.
-7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: one rule, `layout.unstick`), and the tag must be removed when the extension is turned off.
+7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: two rules, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
 8. **Nothing leaves the page.** Rules never read page text, forms or cookies.
 
 ## 3. The three strengths
@@ -151,7 +151,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `layout.footer-center` | High | Multi-column footer text | Centered | `footer` |
 | `layout.unstick` | High | Top bar that stays on screen while you scroll | Scrolls away with the page | JavaScript tags elements that are `fixed` or `sticky`, sit at the top of the window, are visible, are at least 80% of the window wide and less than 35% tall. CSS then sets a fixed bar to `position: absolute`, so it stays at the top of the page and nothing else moves, and a sticky bar to `position: relative`. Left alone: bars that are hidden or parked off screen, dialogs, pages that cannot scroll, and a fixed bar inside a positioned box that does not start at the top left of the page. Checked at load, 0.8s and 2.5s. |
 | `nav.brackets` | High | Nav links as spaced words or pills | `[ Home ] [ About ]` | `nav a`, with `::before` and `::after`. Not forced: if the site already uses those for something, the site wins. |
-| `list.bullets` | High | Lists with bullets removed | Bullets and numbers back | `ul > li`, `ol > li`, except inside `nav` or anything with a `role`. Only shows on items the site still lays out as list items, so menu bars built from lists are not affected. |
+| `list.bullets` | High | Lists with bullets removed | Bullets and numbers back | JavaScript tags `ul` and `ol` lists the site still lays out as plain lists: the list is a block and its first item is an unfloated list item. Lists inside `nav` or anything with a `role` are skipped. Menus built from lists (flex, grid, floated or inline items) are not tagged, so they get no bullets. Checked at load, 0.8s and 2.5s. |
 
 ### 5.9 Media
 
@@ -323,7 +323,7 @@ Where a decoration and a High rule do the same thing (`h-center` and `layout.hea
 4. **Both sheets are attached to the document directly** (`adoptedStyleSheets`), not as `<style>` tags. Sites that rebuild their `<head>` cannot remove them.
 5. **First paint.** The page reads the saved strength from storage and applies it straight away. If the full settings (which include the `effects.yaml` default) disagree, the sheet is swapped once.
 6. **Settings changes are live.** Saving on the settings page makes every open tab remove everything and translate again with the new settings.
-7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the `layout.unstick` tags.
+7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `layout.unstick` and `list.bullets` add.
 
 ## 10. Changing the map
 
@@ -347,5 +347,5 @@ These are places where the page today does not match the map.
 3. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
 4. **Background icons on elements with text** are removed by `color.surface`.
 5. **Dimmed text.** Text faded with `opacity` stays faded.
-6. **`layout.unstick` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed.
+6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. So is a list added to the page after that.
 7. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.
