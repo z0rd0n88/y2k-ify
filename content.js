@@ -44,7 +44,7 @@
     ["layout.heading-rule", 3, `body h2{border-bottom:2px groove #808080!important}`],
     ["layout.section-rule", 3, `body section+section,body article+article,body footer{border-top:2px groove #808080!important}`],
     ["layout.footer-center", 3, `body footer{text-align:center!important}`],
-    ["layout.unstick", 3, `[data-dus-unstick]{position:relative!important;top:auto!important}`],
+    ["layout.unstick", 3, `[data-dus-unstick=fixed]{position:absolute!important}[data-dus-unstick=sticky]{position:relative!important;top:auto!important}`],
     ["nav.brackets", 3, `body nav a::before{content:"[ "}body nav a::after{content:" ]"}`],
     ["list.bullets", 3, `body ul>li:not(nav *):not([role]):not([role] *){list-style:disc inside!important}body ol>li:not(nav *):not([role]):not([role] *){list-style:decimal inside!important}`],
     ["media.link-border", 3, `body a:link img{outline:2px solid #0000ee!important;outline-offset:-2px}body a:visited img{outline:2px solid #551a8b!important;outline-offset:-2px}`],
@@ -252,18 +252,32 @@
     } catch (e) {}
     return { picks: mine, cfg };
   };
-  // layout.unstick (high only): find top bars that are fixed or sticky and tag them, so the CSS rule lets them scroll away
+  // layout.unstick (high only): find top bars that are fixed or sticky and tag them, so the CSS rule lets them scroll away.
+  // A fixed bar becomes absolute: it stays at the top of the page and takes no room, so nothing else moves.
+  // A sticky bar is already in the page flow, so it becomes relative.
+  const locked = e => /hidden|clip/.test(getComputedStyle(e).overflowY);
+  // as position:absolute a bar is placed against its nearest positioned ancestor, not the window: only fine if that ancestor starts at the top left of the page
+  const staysPut = (el, r) => {
+    for (let a = el.parentElement; a && a !== html; a = a.parentElement) {
+      if (getComputedStyle(a).position === "static") continue;
+      const b = a.getBoundingClientRect();
+      return Math.abs(b.top + scrollY) < 2 && Math.abs(b.left + scrollX) < 2 && b.width >= r.width - 1;
+    }
+    return true;
+  };
   const unstick = () => {
     const pass = () => {
-      if (!active) return;
+      if (!active || !document.body || locked(html) || locked(document.body)) return; // a page that cannot scroll has nothing to scroll away
       for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
-        if (el.hasAttribute("data-dus-unstick")) continue;
+        if (el.hasAttribute("data-dus-unstick") || el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
         const st = getComputedStyle(el), pos = st.position;
         if (pos !== "fixed" && pos !== "sticky") continue;
         // never reveal a bar the site is hiding: it must be on screen and visible right now
         if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
         const r = el.getBoundingClientRect();
-        if (r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35) el.setAttribute("data-dus-unstick", "");
+        if (!(r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
+        if (pos === "fixed" && !staysPut(el, r)) continue;
+        el.setAttribute("data-dus-unstick", pos);
       }
     };
     const timers = [0, 800, 2500].map(ms => setTimeout(pass, ms));

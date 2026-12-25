@@ -106,7 +106,7 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(await cs(p, 's2', 'borderTopStyle') === 'groove' && await cs(p, 'ft', 'textAlign') === 'center' && await cs(p, 'h2', 'borderBottomStyle') === 'groove', 'high: rules between sections, under h2, centered footer');
   ok((await cs(p, 'na', 'content', '::before')).includes('[') , 'high: bracketed nav links');
   ok(await cs(p, 'lim', 'outlineStyle') === 'solid', 'high: linked images get a link-coloured border');
-  ok(await p.evaluate(() => document.getElementById('hd').hasAttribute('data-dus-unstick')) && await cs(p, 'hd', 'position') === 'relative', 'high: fixed top bar scrolls away');
+  ok(await p.evaluate(() => document.getElementById('hd').hasAttribute('data-dus-unstick')) && await cs(p, 'hd', 'position') === 'absolute', 'high: fixed top bar scrolls away');
   await p.evaluate(() => document.getElementById('b').click === undefined);
   // live settings change: high -> low
   await p.evaluate(() => { window.__cfg.strength = 'low'; window.__fire({ settings: { newValue: { strength: 'low' } } }); });
@@ -120,8 +120,8 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   await p.close();
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
-  const barPage = (css, where = 'last', bodyCss = '') => {
-    const bar = `<header id=hd class="site-fixed" style="position:fixed;left:0;width:100%;height:50px;${css}"><button id=hb>Menu</button></header>`;
+  const barPage = (css, where = 'last', bodyCss = '', attrs = '', wrap = b => b) => {
+    const bar = wrap(`<header id=hd class="site-fixed" ${attrs} style="position:fixed;left:0;width:100%;height:50px;${css}"><button id=hb>Menu</button></header>`);
     return `<html><body style="margin:0;${bodyCss}">${where === 'first' ? bar : ''}<main id=mn style="padding-top:60px"><h1>Title</h1><p style="height:3000px">tall</p></main>${where === 'last' ? bar : ''}</body></html>`;
   };
   const measure = async (strength, html, scrollTo = 0) => {
@@ -137,6 +137,21 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: an invisible bar (opacity 0) is left alone (position ${m.hd.pos})`);
   m = await measure('high', barPage('top:0;visibility:hidden'));
   ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: a hidden bar (visibility) is left alone (position ${m.hd.pos})`);
+  m = await measure('high', barPage('top:0', 'last'));
+  ok(m.hd.tagged && m.hd.docTop === 0, `high: a fixed bar that comes last in the page stays at the top of the page (top ${m.hd.docTop})`);
+  m = await measure('high', barPage('top:0', 'last'), 600);
+  ok(m.hd.viewTop === -600, `high: that bar scrolls away with the page (after 600px it is at ${m.hd.viewTop})`);
+  const medTop = (await measure('medium', barPage('top:0', 'first'))).mn.docTop;
+  m = await measure('high', barPage('top:0', 'first'));
+  ok(m.hd.tagged && m.mn.docTop === medTop, `high: unsticking a fixed bar moves nothing else (content top ${m.mn.docTop}, at medium ${medTop})`);
+  m = await measure('high', barPage('top:0', 'first', 'overflow:hidden'));
+  ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: on a page that cannot scroll the bar is left alone (position ${m.hd.pos})`);
+  m = await measure('high', barPage('top:0', 'last', '', 'role=dialog'));
+  ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: a dialog at the top is left alone (position ${m.hd.pos})`);
+  m = await measure('high', barPage('top:0', 'last', '', '', b => `<div style="position:relative">${b}</div>`));
+  ok(!m.hd.tagged && m.hd.viewTop === 0, `high: a fixed bar inside a positioned box lower down is left alone (window top ${m.hd.viewTop}, tagged ${m.hd.tagged})`);
+  m = await measure('high', barPage('top:0;position:sticky', 'first'));
+  ok(m.hd.tagged && m.hd.pos === 'relative' && m.hd.docTop === 0, `high: a sticky top bar still becomes relative, in place (position ${m.hd.pos}, top ${m.hd.docTop})`);
 
   p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
   ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');

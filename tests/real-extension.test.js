@@ -22,7 +22,7 @@ const cs = (p, id, prop) => p.evaluate(([id, prop]) => getComputedStyle(document
     await o.goto(`chrome-extension://${id}/options.html`); await o.waitForTimeout(600);
     ok((await o.locator('[data-fx]').count()) === 47 && await o.locator('[name=strength][value=medium]').isChecked(), 'real options page loads with defaults: ' + await o.title());
     await o.locator('[name=strength][value=high]').check(); await p.waitForTimeout(900);
-    ok(await cs(p, 'h1', 'fontSize') === '32px' && await cs(p, 'hd', 'position') === 'relative', 'picking High re-translates the already open tab');
+    ok(await cs(p, 'h1', 'fontSize') === '32px' && await cs(p, 'hd', 'position') === 'absolute', 'picking High re-translates the already open tab');
     await o.locator('[name=strength][value=low]').check(); await p.waitForTimeout(700);
     ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'b', 'borderTopLeftRadius') === '8px' && await cs(p, 'hd', 'position') === 'fixed', 'picking Low undoes it live');
     await o.locator('#effects_enabled').uncheck(); await p.waitForTimeout(700);
