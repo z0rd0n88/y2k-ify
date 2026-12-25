@@ -118,6 +118,26 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await p.evaluate(() => document.adoptedStyleSheets.length)) === 0, 'toolbar off still removes everything');
   ok(p.__errs.length === 0, 'no page errors: ' + p.__errs.join('; '));
   await p.close();
+  // ---------- layout.unstick must not reveal or move things ----------
+  // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
+  const barPage = (css, where = 'last', bodyCss = '') => {
+    const bar = `<header id=hd class="site-fixed" style="position:fixed;left:0;width:100%;height:50px;${css}"><button id=hb>Menu</button></header>`;
+    return `<html><body style="margin:0;${bodyCss}">${where === 'first' ? bar : ''}<main id=mn style="padding-top:60px"><h1>Title</h1><p style="height:3000px">tall</p></main>${where === 'last' ? bar : ''}</body></html>`;
+  };
+  const measure = async (strength, html, scrollTo = 0) => {
+    const q = await open(strength, null, { html });
+    if (scrollTo) await q.evaluate(y => scrollTo(0, y), scrollTo);
+    const r = await q.evaluate(() => Object.fromEntries(['hd', 'mn'].map(id => { const e = document.getElementById(id), b = e.getBoundingClientRect();
+      return [id, { docTop: Math.round(b.top + scrollY), viewTop: Math.round(b.top), tagged: e.hasAttribute('data-dus-unstick'), pos: getComputedStyle(e).position }]; })));
+    await q.close(); return r;
+  };
+  let m = await measure('high', barPage('top:-80px'));
+  ok(!m.hd.tagged && m.hd.docTop === -80, `high: a bar parked above the screen stays hidden (top ${m.hd.docTop}, tagged ${m.hd.tagged})`);
+  m = await measure('high', barPage('top:0;opacity:0'));
+  ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: an invisible bar (opacity 0) is left alone (position ${m.hd.pos})`);
+  m = await measure('high', barPage('top:0;visibility:hidden'));
+  ok(!m.hd.tagged && m.hd.pos === 'fixed', `high: a hidden bar (visibility) is left alone (position ${m.hd.pos})`);
+
   p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
   ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');
   await p.close();

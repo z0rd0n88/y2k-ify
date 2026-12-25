@@ -258,10 +258,12 @@
       if (!active) return;
       for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
         if (el.hasAttribute("data-dus-unstick")) continue;
-        const pos = getComputedStyle(el).position;
+        const st = getComputedStyle(el), pos = st.position;
         if (pos !== "fixed" && pos !== "sticky") continue;
+        // never reveal a bar the site is hiding: it must be on screen and visible right now
+        if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
         const r = el.getBoundingClientRect();
-        if (r.top <= 8 && r.width >= innerWidth * .8 && r.height < innerHeight * .35) el.setAttribute("data-dus-unstick", "");
+        if (r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35) el.setAttribute("data-dus-unstick", "");
       }
     };
     const timers = [0, 800, 2500].map(ms => setTimeout(pass, ms));
