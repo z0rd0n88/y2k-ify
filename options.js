@@ -17,7 +17,7 @@
 
   // ----- build the controls from the catalog -----
   for (const c of Object.keys(CD)) {
-    const chance = el("input", { type: "range", min: 0, max: 100, step: 5 }); chance.dataset.chance = c;
+    const chance = el("input", { type: "range", min: 0, max: 100, step: 1 }); chance.dataset.chance = c; // step 1: a coarser step would round a hand-edited chance such as 0.33
     const pct = el("span", { className: "pct" });
     const max = el("input", { type: "number", min: 0, max: 3, step: 1 }); max.dataset.max = c;
     const head = el("div", { className: "row" }, el("b", {}, c), el("label", {}, "How often", chance, pct), el("label", {}, "Up to", max, "per site"));
@@ -42,16 +42,44 @@
     $("fxbody").classList.toggle("off", !$("effects_enabled").checked);
     q(".cat").forEach(w => w.querySelector(".fx").classList.toggle("off", w.querySelector("[data-max]").value === "0" || w.querySelector("[data-chance]").value === "0"));
   };
+  // What the controls can show for a config: clamped and rounded in this one place, in the same shape read() returns.
+  // save() compares against form(defaults), so a default the controls cannot show exactly is never mistaken for a change.
+  const form = cfg => {
+    const s = String(cfg.strength).toLowerCase(), min = Math.round(clamp(cfg.min_effects, 0, 20, 4));
+    const out = {
+      strength: ["low", "medium", "high"].includes(s) ? s : "medium",
+      effects_enabled: cfg.effects_enabled !== false,
+      min_effects: min,
+      max_effects: Math.max(min, Math.round(clamp(cfg.max_effects, 0, 20, 7))),
+      settings: {}, categories: {}, effects: {},
+    };
+    for (const [k, t] of Object.entries(TUNE)) out.settings[k] = clamp((cfg.settings || {})[k], t[2], t[3], t[1]);
+    for (const [c, d] of Object.entries(CD)) {
+      const o = (cfg.categories || {})[c] || {};
+      out.categories[c] = { chance: Math.round(clamp(o.chance, 0, 1, d[0]) * 100) / 100, max: Math.round(clamp(o.max, 0, 3, d[1])) };
+    }
+    for (const id of Object.keys(CAT)) out.effects[id] = (cfg.effects || {})[id] !== false;
+    return out;
+  };
+  // the values in a that differ from b: what the user changed, and nothing else
+  const diff = (a, b) => {
+    const out = {};
+    for (const k of Object.keys(a)) {
+      if (isObj(a[k])) { const d = diff(a[k], isObj(b[k]) ? b[k] : {}); if (Object.keys(d).length) out[k] = d; }
+      else if (a[k] !== b[k]) out[k] = a[k];
+    }
+    return out;
+  };
   const show = cfg => {
-    const s = String(cfg.strength).toLowerCase();
-    q("[name=strength]").forEach(r => { r.checked = r.value === (["low", "medium", "high"].includes(s) ? s : "medium"); });
-    $("effects_enabled").checked = cfg.effects_enabled !== false;
-    $("min_effects").value = clamp(cfg.min_effects, 0, 20, 4);
-    $("max_effects").value = clamp(cfg.max_effects, 0, 20, 7);
-    q("[data-chance]").forEach(r => { const o = (cfg.categories || {})[r.dataset.chance] || {}; r.value = Math.round(clamp(o.chance, 0, 1, CD[r.dataset.chance][0]) * 100); });
-    q("[data-max]").forEach(n => { const o = (cfg.categories || {})[n.dataset.max] || {}; n.value = clamp(o.max, 0, 3, CD[n.dataset.max][1]); });
-    q("[data-fx]").forEach(b => { b.checked = (cfg.effects || {})[b.dataset.fx] !== false; });
-    q("[data-tune]").forEach(n => { const t = TUNE[n.dataset.tune]; n.value = clamp((cfg.settings || {})[n.dataset.tune], t[2], t[3], t[1]); });
+    const f = form(cfg);
+    q("[name=strength]").forEach(r => { r.checked = r.value === f.strength; });
+    $("effects_enabled").checked = f.effects_enabled;
+    $("min_effects").value = f.min_effects;
+    $("max_effects").value = f.max_effects;
+    q("[data-chance]").forEach(r => { r.value = Math.round(f.categories[r.dataset.chance].chance * 100); });
+    q("[data-max]").forEach(n => { n.value = f.categories[n.dataset.max].max; });
+    q("[data-fx]").forEach(b => { b.checked = f.effects[b.dataset.fx]; });
+    q("[data-tune]").forEach(n => { n.value = f.settings[n.dataset.tune]; });
     paint();
   };
   const read = () => {
@@ -73,9 +101,10 @@
   let statusTimer = 0;
   const status = msg => { $("status").textContent = msg; clearTimeout(statusTimer); statusTimer = setTimeout(() => { $("status").textContent = ""; }, 2500); };
   const save = async msg => {
-    const s = read();
+    // save only what differs from the defaults, so effects.yaml keeps deciding every value the user has not changed
+    const s = diff(read(), form(defaults));
     s._rev = Date.now(); // tells pages to pick decorations again with the new settings
-    try { await chrome.storage.local.set({ settings: s }); show(s); status(msg || "Saved."); }
+    try { await chrome.storage.local.set({ settings: s }); show(merge(defaults, s)); status(msg || "Saved."); }
     catch (e) { status("Could not save: " + (e && e.message || e)); }
   };
 

@@ -73,7 +73,7 @@ effects:
   p-pizza: off
 ```
 
-After editing, save the file and click the reload arrow for Y2K-ify on `chrome://extensions`. Reloading also rolls a fresh random set for every site. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
+After editing, save the file and click the reload arrow for Y2K-ify on `chrome://extensions`. Reloading also rolls a fresh random set for every site. The settings page saves only the values you changed there; each of those keeps winning over the file until you set it back or press **Reset to defaults**. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
 
 ## How it works
 

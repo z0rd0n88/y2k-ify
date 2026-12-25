@@ -202,21 +202,42 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   await p.close();
 
   // ---------- options page ----------
-  const o = await b.newPage({ viewport: { width: 900, height: 900 } });
-  const oerrs = []; o.on('pageerror', e => oerrs.push(e.message));
-  await o.addInitScript(`window.__saved={};window.chrome={runtime:{getManifest:()=>({name:'Test Name'}),sendMessage:async m=>m.type==='defaults'?${JSON.stringify(defaults)}:undefined},
-    storage:{local:{get:async()=>({settings:window.__saved.settings}),set:async o=>{Object.assign(window.__saved,o)},remove:async k=>{delete window.__saved[k];window.__removed=true}}}};`);
-  await o.goto('file://' + dir + 'options.html'); await o.waitForTimeout(300);
+  const openOptions = async (defs, saved) => {
+    const o = await b.newPage({ viewport: { width: 900, height: 900 } });
+    o.__errs = []; o.on('pageerror', e => o.__errs.push(e.message));
+    await o.addInitScript(`window.__saved=${JSON.stringify(saved ? { settings: saved } : {})};window.chrome={runtime:{getManifest:()=>({name:'Test Name'}),sendMessage:async m=>m.type==='defaults'?${JSON.stringify(defs)}:undefined},
+      storage:{onChanged:{addListener(f){window.__fire=f}},local:{get:async()=>({settings:window.__saved.settings}),set:async o=>{Object.assign(window.__saved,o)},remove:async k=>{delete window.__saved[k];window.__removed=true}}}};`);
+    await o.goto('file://' + dir + 'options.html'); await o.waitForTimeout(300);
+    return o;
+  };
+  const savedKeys = o => o.evaluate(() => Object.keys(window.__saved.settings || {}).sort().join(','));
+  const o = await openOptions(defaults), oerrs = o.__errs;
   ok(await o.title() === 'Test Name settings', 'options page takes its name from the manifest');
   ok((await o.locator('[data-fx]').count()) === 47 && (await o.locator('[data-chance]').count()) === 10 && (await o.locator('[data-tune]').count()) === 6, 'options page shows 47 decorations, 10 categories, 6 tuning numbers');
   ok(await o.locator('[name=strength][value=medium]').isChecked() && await o.locator('#effects_enabled').isChecked(), 'options page starts from the yaml defaults');
   await o.locator('[name=strength][value=high]').check(); await o.waitForTimeout(100);
   ok(await o.evaluate(() => window.__saved.settings && window.__saved.settings.strength === 'high' && window.__saved.settings._rev > 0), 'picking High saves it');
+  ok(await savedKeys(o) === '_rev,strength', 'picking High saves that one value and nothing else (saved: ' + await savedKeys(o) + ')');
   await o.locator('[data-fx="p-pizza"]').uncheck(); await o.locator('#min_effects').fill('9'); await o.locator('#min_effects').blur(); await o.waitForTimeout(100);
-  ok(await o.evaluate(() => { const s = window.__saved.settings; return s.effects['p-pizza'] === false && s.effects['bg-stars'] === true && s.min_effects === 9 && s.max_effects === 9 && s.categories.Popup.chance === 0.1 && s.settings.falling_count === 16; }), 'effect toggle and counts save (max is raised to meet min)');
+  ok(await o.evaluate(() => { const s = window.__saved.settings; return s.effects['p-pizza'] === false && Object.keys(s.effects).length === 1 && s.min_effects === 9 && s.max_effects === 9 && !s.categories && !s.settings; }),
+    'effect toggle and counts save, and nothing untouched is saved (max is raised to meet min; saved: ' + await savedKeys(o) + ')');
+  await o.locator('[name=strength][value=medium]').check(); await o.waitForTimeout(100);
+  ok(!(await savedKeys(o)).split(',').includes('strength'), 'setting a value back to its default removes it from the saved settings');
   await o.locator('#reset').click(); await o.waitForTimeout(100);
   ok(await o.evaluate(() => window.__removed === true && !window.__saved.settings) && await o.locator('[name=strength][value=medium]').isChecked() && await o.locator('[data-fx="p-pizza"]').isChecked(), 'reset clears saved settings and shows defaults');
   ok(oerrs.length === 0, 'options page has no errors: ' + oerrs.join('; '));
+  await o.close();
+  // a hand-edited effects.yaml with values the controls cannot show exactly: one click must not rewrite them
+  const edited = JSON.parse(JSON.stringify(defaults));
+  edited.max_effects = 30;
+  edited.categories = Object.assign({}, edited.categories); edited.categories.Fonts = Object.assign({}, edited.categories.Fonts, { chance: 0.33 });
+  edited.settings = Object.assign({}, edited.settings, { counter_max: 5000000 });
+  const o2 = await openOptions(edited);
+  ok(await o2.locator('[data-chance="Fonts"]').inputValue() === '33', 'a chance of 0.33 in effects.yaml shows as 33%, not rounded to a step (got ' + await o2.locator('[data-chance="Fonts"]').inputValue() + ')');
+  await o2.locator('[name=strength][value=high]').check(); await o2.waitForTimeout(100);
+  ok(await savedKeys(o2) === '_rev,strength', 'one click does not save or rewrite the other effects.yaml values (saved: ' + await savedKeys(o2) + ')');
+  ok(o2.__errs.length === 0, 'options page with an edited yaml has no errors: ' + o2.__errs.join('; '));
+  await o2.close();
   await b.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();
