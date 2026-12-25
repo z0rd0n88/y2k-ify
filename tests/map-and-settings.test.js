@@ -20,6 +20,7 @@ const page = `<html><body style="margin:0">
 <header id=hd style="position:fixed;top:0;left:0;width:100%;height:50px;background:#123"><nav><a id=na href="#a">Home</a></nav></header>
 <main style="padding-top:60px"><h1 id=h1 style="font-size:72px">Big</h1><h2 id=h2>Sub</h2>
 <button id=b style="border-radius:8px;background:#06f;color:#fff;font-family:Inter,sans-serif">Go</button>
+<a id=ab href="#b" role=button>Link button</a>
 <input id=i type=text style="border-radius:8px">
 <img id=im style="border-radius:50%" width=40 height=40 src="${GIF}">
 <a href="#x"><img id=lim width=20 height=20 src="${GIF}"></a>
@@ -60,14 +61,14 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
 
   // ---------- strength levels on a page ----------
   const b = await chromium.launch();
-  const open = async (strength, extra) => {
-    const p = await b.newPage({ viewport: { width: 900, height: 500 } });
+  const open = async (strength, extra, o = {}) => {
+    const p = await b.newPage({ viewport: { width: 900, height: 500 }, reducedMotion: o.reducedMotion || 'no-preference' });
     p.__errs = []; p.on('pageerror', e => p.__errs.push(e.message));
-    await p.setContent(page);
+    await p.setContent(o.html || page);
     await p.evaluate(`window.__cfg=${JSON.stringify(Object.assign({ strength, effects_enabled: false }, extra || {}))};window.__msgs=[];
       window.chrome={storage:{local:{get:async()=>({settings:{strength:window.__cfg.strength}})},onChanged:{addListener(f){window.__fire=f}}},
       runtime:{sendMessage:async m=>{window.__msgs.push(m);return m.type==='config'?window.__cfg:undefined}}};`);
-    await p.evaluate(src); await p.waitForTimeout(250);
+    await p.evaluate(o.code || src); await p.waitForTimeout(o.wait || 250);
     return p;
   };
   let p = await open('low');
@@ -82,7 +83,22 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(await cs(p, 'i', 'borderTopStyle') === 'inset', 'medium: inset text boxes');
   ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'im', 'borderTopLeftRadius') === '50%' && await cs(p, 'hd', 'position') === 'fixed', 'medium: structure untouched (heading size, round image, fixed header)');
   console.log('  info medium button bg / font:', await cs(p, 'b', 'backgroundColor'), '/', await cs(p, 'b', 'fontFamily'), await cs(p, 'b', 'fontSize'));
+  ok(await cs(p, 'ab', 'color') === 'rgb(0, 0, 0)', 'medium: a link with role=button has black text, as in 1.1 (got ' + await cs(p, 'ab', 'color') + ')');
   await p.close();
+  // Medium must look like 1.1 (commit 300035d): every computed property of every element, decorations off in both
+  let v11 = null;
+  try { v11 = require('child_process').execFileSync('git', ['show', '300035d:content.js'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch (e) {}
+  if (v11) {
+    const noFx = { effects: Object.fromEntries(Object.keys(CAT).map(k => [k, false])) };
+    const snap = async code => {
+      const q = await open('medium', noFx, { code });
+      const s = await q.evaluate(() => [...document.body.querySelectorAll('*')].map(e => { const c = getComputedStyle(e); return (e.id || e.tagName) + '|' + [...c].map(k => k + ':' + c.getPropertyValue(k)).join(';'); }));
+      await q.close(); return s;
+    };
+    const was = await snap(v11), now = await snap(src);
+    const differs = was.filter((x, i) => x !== now[i]).map(x => x.split('|')[0]);
+    ok(differs.length === 0, 'medium: every element computes the same styles as 1.1 (differs: ' + differs.join(', ') + ')');
+  } else console.log('  info 1.1 baseline (commit 300035d) is not in this clone: comparison skipped');
   p = await open('high');
   ok(await cs(p, 'h1', 'fontSize') === '32px' && await cs(p, 'h1', 'textAlign') === 'center', 'high: small centered main heading');
   ok(await cs(p, 'im', 'borderTopLeftRadius') === '0px', 'high: square images');

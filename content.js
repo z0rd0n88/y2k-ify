@@ -17,7 +17,6 @@
     ["color.text", 1, `body *${MEDIA}{color:#000!important}`],
     ["color.surface", 1, `body *${MEDIA}:not(:empty){background-color:transparent!important;background-image:none!important}`],
     ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty){background-color:#c0c0c0!important}`],
-    ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}`],
     ["color.input", 1, `${TXT}{background-color:#fff!important;color:#000!important;border:1px solid #808080!important}`],
     ["color.selection", 1, `::selection{background:#000080!important;color:#fff!important}`],
     ["type.body", 1, `body *${NI}{font-family:"Times New Roman",Times,serif!important}`],
@@ -25,6 +24,8 @@
     ["link.unvisited", 1, `a:link,a:link *{color:#0000ee!important;text-decoration:underline!important}`],
     ["link.visited", 1, `a:visited,a:visited *{color:#551a8b!important}`],
     ["link.active", 1, `a:active,a:active *{color:#ff0000!important}`],
+    // after the link rules on purpose: a link with role=button ties with them, and the button colour must win (as in 1.1)
+    ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}`],
     // ----- level 2 (medium): controls and surfaces -----
     ["shape.flat", 2, `body *${MEDIA}{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;filter:none!important}`],
     ["motion.transitions", 2, `body *${MEDIA}{transition:none!important}`],
