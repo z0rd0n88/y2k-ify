@@ -174,6 +174,29 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     ok(lh[id].type === 'none' && lh[id].width === lm[id].width, `high: a ${id} menu built from a list gets no bullets and keeps its width (${lh[id].type}, ${lm[id].width}px to ${lh[id].width}px)`);
   ok(lh.plain.type === 'disc' && lh.numbered.type === 'decimal', `high: plain lists still get bullets and numbers back (${lh.plain.type}, ${lh.numbered.type})`);
 
+  // ---------- reduced motion must not switch off the page's own animations ----------
+  const motionPage = `<html><head><style>@keyframes rv{to{opacity:1}}</style></head><body><h1 id=mh>Title</h1><h2 id=mh2>Sub</h2><p><b id=mb>bold</b></p>
+    <div id=rv style="opacity:0;animation:rv .1s forwards">revealed by an animation</div><p style="height:2000px">tall</p></body></html>`;
+  // switch on exactly these decorations, one per category, so each is always picked
+  const only = ids => ({ effects_enabled: true, min_effects: 1, max_effects: 9, effects: Object.fromEntries(Object.keys(CAT).map(k => [k, ids.includes(k)])),
+    categories: Object.fromEntries(Object.keys(CD).map(c => [c, { chance: 1, max: 1 }])) });
+  const anim = (q, id, pseudo) => q.evaluate(([id, pseudo]) => getComputedStyle(document.getElementById(id), pseudo || null).animationName, [id, pseudo]);
+  p = await open('medium', null, { html: motionPage, reducedMotion: 'reduce', wait: 500 });
+  ok(await cs(p, 'rv', 'opacity') === '1', 'reduced motion, decorations off: content the page reveals with an animation shows (opacity ' + await cs(p, 'rv', 'opacity') + ')');
+  await p.close();
+  p = await open('medium', only(['h-new', 'l-blinkbold', 'b-ticker']), { html: motionPage, reducedMotion: 'reduce', wait: 500 });
+  ok(await cs(p, 'rv', 'opacity') === '1', 'reduced motion, decorations on: the page animation still runs (opacity ' + await cs(p, 'rv', 'opacity') + ')');
+  ok((await cs(p, 'mh', 'content', '::after')).includes('NEW') && await anim(p, 'mh', '::after') === 'none' && await anim(p, 'mb') === 'none',
+    'reduced motion: decorations on page elements show but do not blink (NEW! ' + await anim(p, 'mh', '::after') + ', bold ' + await anim(p, 'mb') + ')');
+  ok(await p.evaluate(() => { const t = document.querySelector('[data-dus] span'); return !!t && getComputedStyle(t).animationName === 'none'; }), 'reduced motion: the marquee does not move');
+  await p.close();
+  p = await open('medium', only(['h-wobble', 'h-cursor']), { html: motionPage, reducedMotion: 'reduce', wait: 300 });
+  ok(await anim(p, 'mh') === 'none' && await anim(p, 'mh2', '::after') === 'none', 'reduced motion: headings do not wobble and the cursor does not blink (' + await anim(p, 'mh') + ', ' + await anim(p, 'mh2', '::after') + ')');
+  await p.close();
+  p = await open('medium', only(['h-new', 'l-blinkbold']), { html: motionPage, wait: 300 });
+  ok(await anim(p, 'mh', '::after') === 'dus-blink' && await anim(p, 'mb') === 'dus-blink', 'normal motion: the same decorations still blink');
+  await p.close();
+
   p = await open('medium', { effects_enabled: true, _rev: 77, min_effects: 2, max_effects: 3 });
   ok(await p.evaluate(() => { const m = window.__msgs.find(m => m.type === 'picks'); return !!m && m.rev === 77 && m.picks.length >= 2 && m.picks.length <= 3; }), 'decorations on: picks respect min/max and carry the settings rev');
   await p.close();

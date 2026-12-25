@@ -60,7 +60,10 @@
   const P = "html";
   const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const H = `${P} body h1,${P} body h2,${P} body h3,${P} body h1 *,${P} body h2 *,${P} body h3 *`;
-  const KF = `@keyframes dus-blink{50%{opacity:0}}@keyframes dus-wob{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}@keyframes dus-fall{from{transform:translateY(-8vh) rotate(0)}to{transform:translateY(108vh) rotate(360deg)}}@keyframes dus-tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@keyframes dus-fade{to{opacity:0;transform:translateY(-22px) scale(.4)}}@keyframes dus-pop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){html *{animation:none!important}}`;
+  const KF = `@keyframes dus-blink{50%{opacity:0}}@keyframes dus-wob{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}@keyframes dus-fall{from{transform:translateY(-8vh) rotate(0)}to{transform:translateY(108vh) rotate(360deg)}}@keyframes dus-tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@keyframes dus-fade{to{opacity:0;transform:translateY(-22px) scale(.4)}}@keyframes dus-pop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}@media (prefers-reduced-motion:reduce){[data-dus],[data-dus] *{animation:none!important}}`;
+  // Reduced motion stops the extension's own motion only; the page's animations are never switched off (they may be what reveals its content).
+  // AN is the animation for a decoration that sits on a page element: left out when the reader asked for reduced motion.
+  const AN = v => RM ? "" : `animation:${v};`;
   const bg = v => `${P}{background:${v}!important}${P} body{background:transparent!important}`;
 
   let ctx = null; // { domain, seed, cfg } set when effects start
@@ -80,9 +83,9 @@
     "font-fancy":  { cat: "Fonts", css: `${P} body *${NI}{font-family:Papyrus,Impact,fantasy!important}` },
     // ----- headings -----
     "h-rainbow":   { cat: "Headings", css: `${H}{color:transparent!important;background-image:linear-gradient(90deg,#f00,#f80,#fc0,#0a0,#09f,#60f,#f0a)!important;-webkit-background-clip:text!important;background-clip:text!important}` },
-    "h-wobble":    { cat: "Headings", css: `${P} body h1,${P} body h2{animation:dus-wob 2.5s ease-in-out infinite!important;transform-origin:left center}` },
-    "h-new":       { cat: "Headings", css: `${P} body h1::after{content:" NEW!";color:#f00;font:bold .4em Arial,sans-serif;vertical-align:super;animation:dus-blink 1s steps(2) infinite}` },
-    "h-cursor":    { cat: "Headings", css: `${P} body h2::after{content:"_";animation:dus-blink 1s steps(2) infinite}` },
+    "h-wobble":    { cat: "Headings", css: `${P} body h1,${P} body h2{${AN("dus-wob 2.5s ease-in-out infinite!important")}transform-origin:left center}` },
+    "h-new":       { cat: "Headings", css: `${P} body h1::after{content:" NEW!";color:#f00;font:bold .4em Arial,sans-serif;vertical-align:super;${AN("dus-blink 1s steps(2) infinite")}}` },
+    "h-cursor":    { cat: "Headings", css: `${P} body h2::after{content:"_";${AN("dus-blink 1s steps(2) infinite")}}` },
     "h-caps":      { cat: "Headings", css: `${P} body h1,${P} body h2{text-transform:uppercase!important;letter-spacing:2px!important}` },
     "h-center":    { cat: "Headings", css: `${P} body h1{text-align:center!important}` },
     "h-wavy":      { cat: "Headings", css: `${P} body h1,${P} body h2{text-decoration:underline wavy #f0f!important}` },
@@ -91,7 +94,7 @@
     // ----- links & text -----
     "l-wavy":      { cat: "Links and text", css: `${P} body a:link,${P} body a:visited{text-decoration:underline wavy!important}` },
     "l-hover":     { cat: "Links and text", css: `${P} body a:hover,${P} body a:hover *{background-color:#ffff00!important;color:#f00!important}` },
-    "l-blinkbold": { cat: "Links and text", css: `${P} body b,${P} body strong{animation:dus-blink 1.2s steps(2) infinite}` },
+    "l-blinkbold": { cat: "Links and text", css: `${P} body b,${P} body strong{${AN("dus-blink 1.2s steps(2) infinite")}}` },
     "l-pink":      { cat: "Links and text", css: `${P} body a:visited,${P} body a:visited *{color:#ff00cc!important}` },
     "l-highlight": { cat: "Links and text", css: `${P} body mark,${P} body strong{background-color:#ffff66!important}` },
     // ----- mouse -----
