@@ -31,6 +31,15 @@ const cs = (p, id, prop) => p.evaluate(([id, prop]) => getComputedStyle(document
     ok(await cs(p, 'b', 'borderTopLeftRadius') === '8px' && (await p.evaluate(() => document.body && getComputedStyle(document.body).backgroundColor)) === 'rgb(192, 192, 192)', 'saved strength survives a reload');
     await o.locator('#reset').click(); await p.waitForTimeout(800);
     ok(await cs(p, 'b', 'borderTopStyle') === 'outset', 'reset goes back to medium on the open tab');
+    // two settings tabs: a change made in one must show in the other, or the other saves its stale form over it
+    const o2 = await ctx.newPage(); await o2.goto(`chrome-extension://${id}/options.html`); await o2.waitForTimeout(600);
+    await o.locator('[name=strength][value=high]').check(); await o.waitForTimeout(300);
+    await o.locator('[data-fx="p-pizza"]').uncheck(); await o2.waitForTimeout(600);
+    ok(await o2.locator('[name=strength][value=high]').isChecked() && !(await o2.locator('[data-fx="p-pizza"]').isChecked()), 'a second settings tab follows changes made in the first');
+    await o2.locator('#effects_enabled').uncheck(); await o2.waitForTimeout(600);
+    const st = await o2.evaluate(async () => (await chrome.storage.local.get('settings')).settings || {});
+    ok(st.strength === 'high' && st.effects_enabled === false && !!st.effects && st.effects['p-pizza'] === false,
+      'saving in the second tab keeps what the first tab saved (stored: ' + JSON.stringify({ strength: st.strength, effects_enabled: st.effects_enabled, effects: st.effects }) + ')');
     ok(errs.length === 0, 'no errors on the options page: ' + errs.join('; '));
   } catch (e) { ok(false, 'real-extension run failed: ' + e.message.split('\n')[0]); }
   await ctx.close(); srv.close();

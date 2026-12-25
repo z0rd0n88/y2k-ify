@@ -223,6 +223,11 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     'effect toggle and counts save, and nothing untouched is saved (max is raised to meet min; saved: ' + await savedKeys(o) + ')');
   await o.locator('[name=strength][value=medium]').check(); await o.waitForTimeout(100);
   ok(!(await savedKeys(o)).split(',').includes('strength'), 'setting a value back to its default removes it from the saved settings');
+  // another settings tab saved something: this page must show it and keep it on its own next save
+  await o.evaluate(() => { const s = { strength: 'low', effects_enabled: false, _rev: 1 }; window.__saved.settings = s; window.__fire && window.__fire({ settings: { newValue: s } }, 'local'); });
+  ok(await o.locator('[name=strength][value=low]').isChecked() && !(await o.locator('#effects_enabled').isChecked()), 'options page shows settings saved by another tab');
+  await o.locator('#min_effects').fill('2'); await o.locator('#min_effects').blur(); await o.waitForTimeout(100);
+  ok(await o.evaluate(() => { const s = window.__saved.settings; return s.strength === 'low' && s.effects_enabled === false && s.min_effects === 2; }), 'the next save here keeps what the other tab saved');
   await o.locator('#reset').click(); await o.waitForTimeout(100);
   ok(await o.evaluate(() => window.__removed === true && !window.__saved.settings) && await o.locator('[name=strength][value=medium]').isChecked() && await o.locator('[data-fx="p-pizza"]').isChecked(), 'reset clears saved settings and shows defaults');
   ok(oerrs.length === 0, 'options page has no errors: ' + oerrs.join('; '));

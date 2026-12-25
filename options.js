@@ -98,12 +98,12 @@
     return out;
   };
 
-  let statusTimer = 0;
+  let statusTimer = 0, myRev = 0; // myRev: the _rev this tab saved last
   const status = msg => { $("status").textContent = msg; clearTimeout(statusTimer); statusTimer = setTimeout(() => { $("status").textContent = ""; }, 2500); };
   const save = async msg => {
     // save only what differs from the defaults, so effects.yaml keeps deciding every value the user has not changed
     const s = diff(read(), form(defaults));
-    s._rev = Date.now(); // tells pages to pick decorations again with the new settings
+    s._rev = myRev = Date.now(); // tells pages to pick decorations again with the new settings
     try { await chrome.storage.local.set({ settings: s }); show(merge(defaults, s)); status(msg || "Saved."); }
     catch (e) { status("Could not save: " + (e && e.message || e)); }
   };
@@ -116,6 +116,13 @@
   show(merge(defaults, isObj(saved) ? saved : {}));
 
   // ----- events -----
+  // Settings changed somewhere else (a second settings tab): show them here too. Otherwise this tab's next save would write its stale form over them.
+  chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== "local" || !c.settings) return;
+    const s = isObj(c.settings.newValue) ? c.settings.newValue : {};
+    if (s._rev && s._rev === myRev) return; // this tab's own save: the form already shows it
+    show(merge(defaults, s));
+  });
   document.addEventListener("input", paint);
   document.addEventListener("change", e => { if (e.target.matches("input")) save(); });
   $("reroll").addEventListener("click", () => save("Saved. Every site gets new picks."));
