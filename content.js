@@ -18,8 +18,8 @@
     // ----- level 1 (low): colours, fonts, links -----
     ["color.page", 1, `html,body{background:#c0c0c0!important;color:#000!important}`],
     ["color.text", 1, `body *${MEDIA}{color:#000!important}`],
-    ["color.surface", 1, `body *${MEDIA}:not(:empty){background-color:transparent!important;background-image:none!important}`],
-    ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty){background-color:#c0c0c0!important}`],
+    ["color.surface", 1, `body *${MEDIA}:not(:empty):where(:not([data-dus-panel=probe])){background-color:transparent!important;background-image:none!important}`],
+    ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty),body [data-dus-panel=on]:not(#_){background-color:#c0c0c0!important}[data-dus-panel=probe]{transition:none!important}`],
     ["color.input", 1, `${TXT}{background-color:#fff!important;color:#000!important;border:1px solid #808080!important}`],
     ["color.selection", 1, `::selection{background:#000080!important;color:#fff!important}`],
     ["type.body", 1, `body *${NI}{font-family:"Times New Roman",Times,serif!important}`],
@@ -36,7 +36,7 @@
     ["type.heading", 2, `h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}`],
     ["control.button", 2, `${BTN}{border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;padding:2px 8px!important;cursor:pointer}${LABEL}{font-family:Arial,Helvetica,sans-serif!important}`],
     ["control.button-press", 2, `button:active,input[type=button]:active,input[type=submit]:active,[role=button]:active{border-style:inset!important}`],
-    ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding:2px!important}`],
+    ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding-top:2px!important;padding-bottom:2px!important}`],
     ["rule.hr", 2, `hr{border:2px groove #808080!important;background:none!important;height:auto!important}`],
     ["table.cell", 2, `td,th{border:1px solid #808080!important}`],
     ["chrome.scrollbar", 2, `::-webkit-scrollbar{width:16px;height:16px;background:#dfdfdf}::-webkit-scrollbar-thumb{background:#c0c0c0;border:2px outset #fff}::-webkit-scrollbar-button{background:#c0c0c0;border:2px outset #fff;width:16px;height:16px}`],
@@ -258,7 +258,7 @@
     } catch (e) {}
     return { picks: mine, cfg };
   };
-  // Three rules need JavaScript to tag the elements CSS cannot find by itself: color.button, and at high layout.unstick and list.bullets.
+  // Four rules need JavaScript to tag the elements CSS cannot find by itself: color.button, color.overlay, and at high layout.unstick and list.bullets.
   // A tagging pass runs at load, 0.8s and 2.5s. All tags are removed on teardown.
   const tagging = (attr, pass) => {
     const go = () => { if (active && document.body) pass(); };
@@ -268,6 +268,46 @@
       timers.forEach(clearTimeout); removeEventListener("load", go);
       document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
+  };
+  // color.overlay: menus, suggestion lists and popups lie over the page, so they need a solid background to be readable.
+  // Look at every layer (absolute, fixed or sticky) and six levels into it, and tag what the site itself draws solid.
+  // Only that: a grey background there hides nothing the site did not already hide.
+  const alpha = c => { const m = /rgba\(.*,\s*([\d.]+)\)|\/\s*([\d.]+)\)/.exec(c); return c === "transparent" ? 0 : m ? +(m[1] || m[2]) : 1; };
+  const solid = st => alpha(st.backgroundColor) >= .9 || (/gradient/.test(st.backgroundImage) && !/url\(|rgba\(|transparent|\//.test(st.backgroundImage));
+  const isLayer = e => /absolute|fixed|sticky/.test(getComputedStyle(e).position);
+  const tagPanels = layers => {
+    const found = new Set();
+    const add = (e, depth) => {
+      if (e.closest(depth ? "svg,[data-dus],[data-dus-panel=on]" : "svg,[data-dus]") || e.matches(ANY_BTN) || !e.matches("body *" + MEDIA) || e.dataset.dusPanel) return;
+      found.add(e);
+      if (depth < 6) for (const c of e.children) add(c, depth + 1);
+    };
+    layers.forEach(e => add(e, 0));
+    // our own rules hide the site's backgrounds, so lift them from these elements for a moment, read them all, then decide
+    found.forEach(e => e.setAttribute("data-dus-panel", "probe"));
+    const yes = [...found].filter(e => e.firstChild && solid(getComputedStyle(e)));
+    found.forEach(e => e.removeAttribute("data-dus-panel"));
+    // a layer inside a solid panel can stick out of it, so it always gets its own background; other elements do not need one there
+    yes.forEach(e => { if (isLayer(e) || !e.parentElement.closest("[data-dus-panel=on]")) e.setAttribute("data-dus-panel", "on"); });
+  };
+  const panels = () => {
+    tagging("data-dus-panel", () => tagPanels([...document.querySelectorAll("body *")].filter(isLayer)));
+    // popups are often added when they open: check what is added, once per frame and before it is painted
+    let added = new Set();
+    const mo = new MutationObserver(list => {
+      if (!added.size) requestAnimationFrame(() => {
+        const layers = new Set();
+        for (const e of added) {
+          if (!active || !e.isConnected || !document.body || !document.body.contains(e)) continue;
+          [e, ...e.querySelectorAll("*")].filter(isLayer).forEach(x => layers.add(x));
+          for (let up = e.parentElement, i = 0; up && up !== document.body && i < 6; up = up.parentElement, i++) if (isLayer(up)) layers.add(up);
+        }
+        added = new Set();
+        if (layers.size) tagPanels(layers);
+      });
+      for (const m of list) for (const n of m.addedNodes) { const e = n.nodeType === 1 ? n : n.parentElement; if (e) added.add(e); }
+    });
+    mo.observe(html, { childList: true, subtree: true }); undo(() => mo.disconnect());
   };
   // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
   // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).
@@ -368,7 +408,7 @@
     ctx = { domain, seed: hash(domain), cfg };
     const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
     if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
-    faces();
+    faces(); panels();
     if (level >= 3) { unstick(); bullets(); }
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }

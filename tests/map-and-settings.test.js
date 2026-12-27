@@ -172,6 +172,40 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await p.evaluate(() => document.querySelectorAll('[data-dus-face]').length)) === 0, 'medium: a parent with hundreds of neighbours is skipped, so the check stays fast');
   await p.close();
 
+  // ---------- menus and popups the site draws solid must stay solid ----------
+  const panelPage = `<html><head><style>.menu{position:absolute;top:20px;left:0;width:200px}#p1{background:#fff;transition:background-color 1s}#p3{background:linear-gradient(#fff,#eee)}</style></head><body><p>Page text under the menus</p>
+    <div id=p1 class=menu style="display:none"><a href="#1">Menu link</a></div>
+    <div class=menu id=p2w><div id=p2 style="background:#123"><b id=p2i style="background:#456">Inner panel</b><div id=p2s class=menu style="left:200px;background:#eee">Submenu</div></div></div>
+    <div id=p3 class=menu><b>Gradient</b></div>
+    <div id=p4 class=menu style="background:rgba(0,0,0,.5)"><b>Dim layer</b></div>
+    <div id=p5 class=menu><b>No background</b></div>
+    <div id=p6 class=menu style="background:linear-gradient(transparent,#000)"><b>Photo caption shade</b></div>
+    <div id=p7 class=menu style="background:url(${GIF})"><b>Picture</b></div>
+    <div id=p8 style="background:#fff"><b>In the page flow</b></div>
+    <input id=s1 type=search style="padding:10px 12px 10px 48px"><div id=box></div></body></html>`;
+  const bgOf = (q, id) => cs(q, id, 'backgroundColor');
+  for (const s of ['low', 'medium', 'high']) {
+    p = await open(s, null, { html: panelPage });
+    ok(await bgOf(p, 'p1') === GREY && await bgOf(p, 'p2') === GREY && await bgOf(p, 'p2s') === GREY && await bgOf(p, 'p3') === GREY, `${s}: menus the site draws solid are solid grey (${await bgOf(p, 'p1')}, ${await bgOf(p, 'p2')}, submenu ${await bgOf(p, 'p2s')}, ${await bgOf(p, 'p3')})`);
+    const clear = []; for (const id of ['p2w', 'p2i', 'p4', 'p5', 'p6', 'p7', 'p8']) if (await bgOf(p, id) !== CLEAR) clear.push(id);
+    ok(clear.length === 0, `${s}: layers that let the page show through stay see-through (grey: ${clear.join(', ')})`);
+    await p.close();
+  }
+  p = await open('medium', null, { html: panelPage });
+  await p.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<ul id=late1 style="position:absolute;top:0;background:#fff"><li>Suggestion</li></ul>'; document.getElementById('box').append(d); });
+  await p.waitForTimeout(100);
+  ok(await bgOf(p, 'late1') === GREY, 'medium: a menu added to the page later is solid too (' + await bgOf(p, 'late1') + ')');
+  await p.evaluate(() => { const w = document.createElement('div'); w.id = 'late2'; w.style.cssText = 'position:absolute;top:0'; document.body.append(w); });
+  await p.waitForTimeout(100);
+  await p.evaluate(() => { document.getElementById('late2').innerHTML = '<div><div><div><div><div id=late3 style="background:#fff">Chat</div></div></div></div></div>'; });
+  await p.waitForTimeout(100);
+  ok(await bgOf(p, 'late3') === GREY, 'medium: content filled into an empty popup later is solid too (' + await bgOf(p, 'late3') + ')');
+  ok(await cs(p, 's1', 'paddingLeft') === '48px' && await cs(p, 's1', 'paddingRight') === '12px' && await cs(p, 's1', 'paddingTop') === '2px', 'medium: a search box keeps its side spacing, so an icon does not cover the text (' + await cs(p, 's1', 'padding') + ')');
+  await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
+  await p.evaluate(() => { document.getElementById('box').innerHTML = '<div style="position:absolute;background:#fff">After off</div>'; }); await p.waitForTimeout(100);
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-panel]').length)) === 0 && p.__errs.length === 0, 'off removes the panel tags and stops watching the page');
+  await p.close();
+
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
   const barPage = (css, where = 'last', bodyCss = '', attrs = '', wrap = b => b) => {
