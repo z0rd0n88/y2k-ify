@@ -206,6 +206,40 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await p.evaluate(() => document.querySelectorAll('[data-dus-panel]').length)) === 0 && p.__errs.length === 0, 'off removes the panel tags and stops watching the page');
   await p.close();
 
+  // ---------- solid panels must follow the site, and must not disturb it ----------
+  const live = `<html><head><style>.lay{position:fixed;top:0;left:0;right:0;height:200px}.open{background:#fff}#fade{transition:all .3s;background:rgba(0,0,0,.5)}#pop{transition:opacity .4s;opacity:0;background:#fff}#pop.on{opacity:1}</style></head><body><p>Page text</p>
+    <div id=o1 class="lay open" style="pointer-events:none"><b>Loading</b></div>
+    <div id=line class=lay style="background:linear-gradient(red,red) no-repeat 0 0/100% 3px"><b>Line</b></div>
+    <div id=none class=lay style="background:oklch(.5 .1 200 / none)"><b>None</b></div>
+    <div id=fade class=lay><b>Dim</b></div><div id=pop class=lay><b>Pop</b></div>
+    <div id=vue class=lay style="background:#0a0"><!----></div>
+    <div class=lay><form><input name=children></form></div><div id=after class=lay style="background:#fff"><b>After the form</b></div>
+    <div id=app style="position:absolute;inset:0;background:#fff;z-index:-1"><main>The page</main></div>
+    <input id=digit maxlength=1 style="width:30px;padding:10px"></body></html>`;
+  p = await open('low', null, { html: live, wait: 600 });
+  ok(await bgOf(p, 'o1') === GREY && await bgOf(p, 'after') === GREY, 'low: a solid layer is grey, also after a form with a field named children (' + await bgOf(p, 'o1') + ', ' + await bgOf(p, 'after') + ')');
+  ok(await bgOf(p, 'line') === CLEAR && await bgOf(p, 'none') === CLEAR, 'low: a thin gradient line and a colour with no alpha are not solid (' + await bgOf(p, 'line') + ', ' + await bgOf(p, 'none') + ')');
+  ok(await bgOf(p, 'app') === CLEAR, 'low: the layer that holds the main page is not a popup, so page patterns show (' + await bgOf(p, 'app') + ')');
+  ok(await bgOf(p, 'vue') === 'rgb(0, 170, 0)', 'low: an element that holds only a comment keeps its colour (' + await bgOf(p, 'vue') + ')');
+  await p.evaluate(() => { document.getElementById('o1').classList.remove('open'); }); await p.waitForTimeout(100);
+  ok(await bgOf(p, 'o1') === CLEAR, 'low: a layer the site makes see-through again loses its grey (' + await bgOf(p, 'o1') + ')');
+  await p.evaluate(() => { document.getElementById('o1').classList.add('open'); }); await p.waitForTimeout(100);
+  ok(await bgOf(p, 'o1') === GREY, 'low: and gets it back when the site makes it solid again');
+  await p.evaluate(() => { window.__ev = []; for (const t of ['transitionrun', 'transitionend', 'transitioncancel']) document.addEventListener(t, e => window.__ev.push(e.target.id + ':' + t), true);
+    document.getElementById('pop').classList.add('on'); setTimeout(() => document.getElementById('pop').append(document.createElement('i')), 100); });
+  await p.waitForTimeout(2300); // covers the passes at 0.8s and 2.5s
+  const ev = await p.evaluate(() => window.__ev);
+  ok(ev.includes('pop:transitionend') && !ev.some(x => x.endsWith('transitioncancel')) && !ev.some(x => x.startsWith('fade')), 'low: the site\'s own transitions run to the end and none are started (' + [...new Set(ev)].join(', ') + ')');
+  ok(await bgOf(p, 'pop') === GREY, 'low: a popup that fades in is solid when it is open');
+  const loops = await p.evaluate(async () => { let n = 0; const b = document.querySelector('#fade b'); const mo = new MutationObserver(() => { if (++n < 500) b.textContent = 'n' + n; }); mo.observe(document.body, { attributes: true, subtree: true });
+    b.textContent = 'start'; const i = document.createElement('i'); i.textContent = 'x'; b.parentElement.append(i); await new Promise(r => setTimeout(r, 1000)); mo.disconnect(); return n; });
+  ok(loops < 10, 'low: a page that rewrites a layer whenever an attribute changes does not loop (' + loops + ' calls)');
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-still],[data-dus-panel=probe]').length)) === 0 && p.__errs.length === 0, 'low: no test marks are left behind ' + p.__errs.join('; '));
+  await p.close();
+  p = await open('medium', null, { html: live });
+  ok(await cs(p, 'digit', 'paddingLeft') === '2px', 'medium: a one-digit code box keeps room for its digit (' + await cs(p, 'digit', 'padding') + ')');
+  await p.close();
+
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
   const barPage = (css, where = 'last', bodyCss = '', attrs = '', wrap = b => b) => {

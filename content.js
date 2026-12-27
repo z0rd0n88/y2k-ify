@@ -19,7 +19,7 @@
     ["color.page", 1, `html,body{background:#c0c0c0!important;color:#000!important}`],
     ["color.text", 1, `body *${MEDIA}{color:#000!important}`],
     ["color.surface", 1, `body *${MEDIA}:not(:empty):where(:not([data-dus-panel=probe])){background-color:transparent!important;background-image:none!important}`],
-    ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty),body [data-dus-panel=on]:not(#_){background-color:#c0c0c0!important}[data-dus-panel=probe]{transition:none!important}`],
+    ["color.overlay", 1, `body :is(header,nav,dialog,[role=dialog],[role=menu],[role=listbox],[aria-modal=true]):not(#_):not(:empty),body [data-dus-panel=on]:not(#_){background-color:#c0c0c0!important}[data-dus-still]{transition:none!important}`],
     ["color.input", 1, `${TXT}{background-color:#fff!important;color:#000!important;border:1px solid #808080!important}`],
     ["color.selection", 1, `::selection{background:#000080!important;color:#fff!important}`],
     ["type.body", 1, `body *${NI}{font-family:"Times New Roman",Times,serif!important}`],
@@ -36,7 +36,7 @@
     ["type.heading", 2, `h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}`],
     ["control.button", 2, `${BTN}{border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;padding:2px 8px!important;cursor:pointer}${LABEL}{font-family:Arial,Helvetica,sans-serif!important}`],
     ["control.button-press", 2, `button:active,input[type=button]:active,input[type=submit]:active,[role=button]:active{border-style:inset!important}`],
-    ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding-top:2px!important;padding-bottom:2px!important}`],
+    ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding-top:2px!important;padding-bottom:2px!important}input[maxlength="1"]{padding-left:2px!important;padding-right:2px!important}`],
     ["rule.hr", 2, `hr{border:2px groove #808080!important;background:none!important;height:auto!important}`],
     ["table.cell", 2, `td,th{border:1px solid #808080!important}`],
     ["chrome.scrollbar", 2, `::-webkit-scrollbar{width:16px;height:16px;background:#dfdfdf}::-webkit-scrollbar-thumb{background:#c0c0c0;border:2px outset #fff}::-webkit-scrollbar-button{background:#c0c0c0;border:2px outset #fff;width:16px;height:16px}`],
@@ -270,44 +270,84 @@
     });
   };
   // color.overlay: menus, suggestion lists and popups lie over the page, so they need a solid background to be readable.
-  // Look at every layer (absolute, fixed or sticky) and six levels into it, and tag what the site itself draws solid.
-  // Only that: a grey background there hides nothing the site did not already hide.
-  const alpha = c => { const m = /rgba\(.*,\s*([\d.]+)\)|\/\s*([\d.]+)\)/.exec(c); return c === "transparent" ? 0 : m ? +(m[1] || m[2]) : 1; };
-  const solid = st => alpha(st.backgroundColor) >= .9 || (/gradient/.test(st.backgroundImage) && !/url\(|rgba\(|transparent|\//.test(st.backgroundImage));
+  // Look at every layer (absolute, fixed or sticky) and six levels into it, and tag what the site itself draws solid. Only that:
+  // a grey background there hides nothing the site did not already hide. When the site changes a tagged element, it is judged again.
+  const alpha = c => { const m = /rgba\(.*,\s*([\d.]+)\)|\/\s*([\d.]+|none)\s*\)/.exec(c); return c === "transparent" ? 0 : m ? parseFloat(m[1] || m[2]) || 0 : 1; };
+  const solid = st => alpha(st.backgroundColor) >= .9 || (/gradient/.test(st.backgroundImage) && !/url\(|rgba\(|transparent|\//.test(st.backgroundImage)
+    && /^(auto|cover)(, (auto|cover))*$/.test(st.backgroundSize) && /^0% 0%(, 0% 0%)*$/.test(st.backgroundPosition)); // a sized gradient can be a thin line
   const isLayer = e => /absolute|fixed|sticky/.test(getComputedStyle(e).position);
-  const tagPanels = layers => {
-    const found = new Set();
-    const add = (e, depth) => {
-      if (e.closest(depth ? "svg,[data-dus],[data-dus-panel=on]" : "svg,[data-dus]") || e.matches(ANY_BTN) || !e.matches("body *" + MEDIA) || e.dataset.dusPanel) return;
-      found.add(e);
-      if (depth < 6) for (const c of e.children) add(c, depth + 1);
-    };
-    layers.forEach(e => add(e, 0));
-    // our own rules hide the site's backgrounds, so lift them from these elements for a moment, read them all, then decide
-    found.forEach(e => e.setAttribute("data-dus-panel", "probe"));
-    const yes = [...found].filter(e => e.firstChild && solid(getComputedStyle(e)));
-    found.forEach(e => e.removeAttribute("data-dus-panel"));
-    // a layer inside a solid panel can stick out of it, so it always gets its own background; other elements do not need one there
-    yes.forEach(e => { if (isLayer(e) || !e.parentElement.closest("[data-dus-panel=on]")) e.setAttribute("data-dus-panel", "on"); });
-  };
+  const kids = Object.getOwnPropertyDescriptor(Element.prototype, "children").get; // a form field named "children" hides form.children
+  const inlineBg = e => e.style ? e.style.background + e.style.backgroundColor + e.style.backgroundImage : "";
   const panels = () => {
-    tagging("data-dus-panel", () => tagPanels([...document.querySelectorAll("body *")].filter(isLayer)));
-    // popups are often added when they open: check what is added, once per frame and before it is painted
-    let added = new Set();
-    const mo = new MutationObserver(list => {
-      if (!added.size) requestAnimationFrame(() => {
-        const layers = new Set();
-        for (const e of added) {
-          if (!active || !e.isConnected || !document.body || !document.body.contains(e)) continue;
-          [e, ...e.querySelectorAll("*")].filter(isLayer).forEach(x => layers.add(x));
-          for (let up = e.parentElement, i = 0; up && up !== document.body && i < 6; up = up.parentElement, i++) if (isLayer(up)) layers.add(up);
+    const judged = new WeakMap(), queue = new Set(), added = new Set(), changed = new Set();
+    let frame = 0, page = new Set();
+    const wake = () => { frame = frame || requestAnimationFrame(run); };
+    // the elements that hold the main page are the page itself, not something lying over it
+    const findPage = () => { page = new Set(); for (let m of document.querySelectorAll("main,[role=main]")) for (; m; m = m.parentElement) page.add(m); };
+    const want = (e, depth) => {
+      if (page.has(e) || e.closest(depth ? "svg,[data-dus],[data-dus-panel=on]" : "svg,[data-dus]") || e.matches(ANY_BTN) || !e.matches("body *" + MEDIA)) return;
+      if (!judged.has(e)) queue.add(e);
+      if (depth < 6) for (const c of kids.call(e)) want(c, depth + 1);
+    };
+    const again = e => { judged.delete(e); queue.add(e); };
+    const digest = () => {
+      if (added.size || changed.size) findPage();
+      for (const e of added) {
+        if (!e.isConnected || !document.body.contains(e)) continue;
+        for (const x of [e, ...e.querySelectorAll("*")]) if (isLayer(x)) want(x, 0);
+        const path = [];
+        for (let up = e.parentElement; up && up !== document.body && path.length < 6; up = up.parentElement) {
+          path.push(up);
+          if (isLayer(up)) { path.reverse().forEach(x => { if (!judged.has(x) && !page.has(x)) queue.add(x); }); want(e, path.length); break; }
         }
-        added = new Set();
-        if (layers.size) tagPanels(layers);
-      });
-      for (const m of list) for (const n of m.addedNodes) { const e = n.nodeType === 1 ? n : n.parentElement; if (e) added.add(e); }
+      }
+      for (const e of changed) {
+        if (!e.isConnected) continue;
+        if (e.hasAttribute("data-dus-panel")) again(e); else if (isLayer(e) && document.body.contains(e)) { judged.delete(e); want(e, 0); }
+        e.querySelectorAll("[data-dus-panel]").forEach(again);
+      }
+      added.clear(); changed.clear();
+    };
+    // Our own rules hide the site's backgrounds. Lift them for a moment, read them all, then decide.
+    // Transitions are held meanwhile so this starts none; an element with one running waits until it has finished.
+    const run = () => {
+      frame = 0;
+      if (!active || !document.body) return;
+      digest();
+      const batch = [];
+      for (const e of queue) {
+        if (batch.length >= 1500) break; // keep a frame short on very large pages
+        queue.delete(e);
+        if (!e.isConnected || e.matches(":empty")) { e.removeAttribute("data-dus-panel"); continue; }
+        const busy = /[1-9]/.test(getComputedStyle(e).transitionDuration) ? e.getAnimations().filter(a => a instanceof CSSTransition) : [];
+        if (busy.length) Promise.allSettled(busy.map(a => a.finished)).then(() => { if (active) { queue.add(e); wake(); } }); else batch.push(e);
+      }
+      batch.forEach(e => { e.setAttribute("data-dus-still", ""); e.setAttribute("data-dus-panel", "probe"); });
+      const yes = new Set(batch.filter(e => solid(getComputedStyle(e))));
+      const layers = new Set(batch.filter(isLayer));
+      batch.forEach(e => e.removeAttribute("data-dus-panel"));
+      // a layer inside a solid panel can stick out of it, so it always gets its own background; other elements do not need one there
+      yes.forEach(e => { if (layers.has(e) || !e.parentElement.closest("[data-dus-panel=on]")) e.setAttribute("data-dus-panel", "on"); });
+      batch.forEach(e => { getComputedStyle(e).backgroundColor; judged.set(e, inlineBg(e)); });
+      batch.forEach(e => e.removeAttribute("data-dus-still"));
+      if (queue.size) wake();
+    };
+    tagging("data-dus-panel", () => {
+      findPage();
+      document.querySelectorAll("[data-dus-panel]").forEach(again);
+      for (const e of document.querySelectorAll("body *")) if (isLayer(e)) want(e, 0);
+      wake();
     });
-    mo.observe(html, { childList: true, subtree: true }); undo(() => mo.disconnect());
+    // popups are often added or switched on when they open: check them once per frame, before they are painted
+    const mo = new MutationObserver(list => {
+      for (const m of list) {
+        if (m.type === "childList") for (const n of m.addedNodes) { const e = n.nodeType === 1 ? n : n.parentElement; if (e) added.add(e); }
+        else if (m.attributeName === "class" || (judged.has(m.target) && judged.get(m.target) !== inlineBg(m.target))) changed.add(m.target);
+      }
+      if (added.size || changed.size) wake();
+    });
+    mo.observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    undo(() => { mo.disconnect(); cancelAnimationFrame(frame); });
   };
   // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
   // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).
