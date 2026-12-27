@@ -130,7 +130,7 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   // ---------- buttons of every kind ----------
   const btnPage = `<html><head><style>.brand{background:#06f!important;font-family:Inter,sans-serif!important}</style></head><body>
     <button id=k1 class=brand><span id=k1s style="font-family:Inter">Buy</span></button>
-    <select id=k2><option>one</option></select><input id=k3 type=submit value=Send><div id=k4 role=button tabindex=0>Div button</div>
+    <select id=k2><option>one</option></select><input id=k3 type=submit value=Send><div id=k4 role=button tabindex=0 style="display:inline-block">Div button</div>
     <button id=k5 disabled style="cursor:not-allowed">Off</button>
     <button id=k6 aria-label=Search><i id=k6i class="fa fa-search" style="font-family:FontAwesome">x</i></button>
     <button id=k7><code id=k7c>npm i</code></button>
@@ -147,8 +147,23 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(await cs(p, 'k1', 'borderTopStyle') === 'inset', 'medium: a pressed button still flips its border');
   await p.mouse.up();
   await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
-  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-cover]').length)) === 0, 'off removes the cover button tags');
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-face]').length)) === 0, 'off removes the button tags');
   await p.close();
+  // buttons laid over something: a grey face would hide it, so they must stay see-through
+  const pic = '<div style="width:300px;height:200px;background:#285">Card text</div>', full = 'width:100%;height:100%';
+  const over = { wrapper: `<div style="position:relative;width:300px">${pic}<div style="position:absolute;inset:0"><button class=t style="${full}"><b>Open</b></button></div></div>`,
+    grid: `<div style="display:grid;width:300px"><div style="grid-area:1/1">${pic}</div><button class=t style="grid-area:1/1"><b>Open</b></button></div>`,
+    margin: `<div>${pic}<button class=t style="width:300px;height:200px;margin-top:-200px;position:relative"><b>Open</b></button></div>`,
+    row: `<div style="position:relative;width:300px;height:56px"><p style="margin:0">Row text</p><button class=t style="position:absolute;inset:0"><b>Open</b></button></div>`,
+    behind: `<div class=t role=button style="position:relative;width:300px;height:200px"><img width=300 height=200 src="${GIF}" style="position:absolute;inset:0;z-index:-1"><b>Card</b></div>`,
+    segment: `<div style="position:relative;display:flex;width:200px"><i style="position:absolute;left:0;top:0;width:100px;height:32px;outline:1px solid red"></i><button class=t style="position:relative;width:100px;height:32px"><b>Day</b></button><button style="position:relative;width:100px;height:32px"><b>Week</b></button></div>`,
+    late: `<div style="position:relative;width:300px">${pic}<button class=t id=late style="display:none;position:absolute;inset:0"><b>Open</b></button></div><script>setTimeout(()=>{document.getElementById('late').style.display='block'},400)</script>` };
+  for (const [name, h] of Object.entries(over)) {
+    p = await open('medium', null, { html: `<html><body>${h}</body></html>`, wait: name === 'late' ? 600 : 200 });
+    const face = await p.evaluate(() => getComputedStyle(document.querySelector('.t')).backgroundColor);
+    ok(face === CLEAR, `medium: a button laid over something stays see-through: ${name} (${face})`);
+    await p.close();
+  }
 
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>

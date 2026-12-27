@@ -90,7 +90,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `color.text` | Low | Text in brand colours, greys, light-on-dark, syntax-coloured code | Black | Every element in `body` except media |
 | `color.surface` | Low | Coloured panels, cards, hero bands, gradients, background photos behind text | Transparent, so the page grey shows through. Background images behind text are removed. | Every non-empty element in `body` except media. Empty elements are skipped because they are usually icons or bars drawn with a background. |
 | `color.overlay` | Low | Headers, nav bars, dialogs, menus and listboxes that float over other content | Solid grey, so text under them cannot show through | `header`, `nav`, `dialog`, `[role=dialog]`, `[role=menu]`, `[role=listbox]`, `[aria-modal=true]` |
-| `color.button` | Low | Brand-coloured buttons with white labels | Black label on a grey face, thin grey border, no gradient | `button`, button-type inputs, `select`, `[role=button]`. JavaScript tags big buttons laid over other content (`absolute` or `fixed`, more than 64px tall), and those stay see-through so they hide nothing. Checked at load, 0.8s and 2.5s. |
+| `color.button` | Low | Brand-coloured buttons with white labels | Black label on a grey face, thin grey border, no gradient | `button`, button-type inputs, `select`, `[role=button]`. The grey face goes only on buttons JavaScript tags as ordinary: at most 240 by 48px and not overlapping a neighbour in the same parent. Other buttons with content in them stay see-through, so a click area over a card does not hide the card. Checked at load, 0.8s and 2.5s. |
 | `color.input` | Low | Text boxes styled to match the site theme | White box, black text, thin grey border | Text-like `input` types and `textarea` |
 | `color.selection` | Low | Brand-coloured text selection | White on navy | `::selection` |
 
@@ -341,10 +341,11 @@ To move a rule between levels, change the level in both places. Nothing else dep
 
 These are places where the page today does not match the map.
 
-1. **Text boxes with text in them.** `color.input` asks for a white fill and `control.input` for Courier. Both lose to stronger rules (`color.surface` and `type.body`) on a `textarea` that holds text, so it has a see-through fill and Times New Roman text.
-2. **Web components.** Rules do not reach inside shadow DOM, so parts of some sites stay modern.
-3. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
-4. **Background icons on elements with text** are removed by `color.surface`.
-5. **Dimmed text.** Text faded with `opacity` stays faded.
-6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A big button laid over other content after that gets the grey face (`color.button`).
-7. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.
+1. **Empty buttons laid over content.** A button with nothing inside it (only an `aria-label`) always gets the grey face, so it hides what it covers.
+2. **Text boxes with text in them.** `color.input` asks for a white fill and `control.input` for Courier. Both lose to stronger rules (`color.surface` and `type.body`) on a `textarea` that holds text, so it has a see-through fill and Times New Roman text.
+3. **Web components.** Rules do not reach inside shadow DOM, so parts of some sites stay modern.
+4. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
+5. **Background icons on elements with text** are removed by `color.surface`.
+6. **Dimmed text.** Text faded with `opacity` stays faded.
+7. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A button added after that has no grey face; on the grey page it looks the same.
+8. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.

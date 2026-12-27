@@ -12,7 +12,7 @@
   const BTN = "body button,body input[type=button],body input[type=submit],body input[type=reset],body select,body [role=button]";
   // The long :not() chains make color.surface and type.body stronger than BTN, so the face and the label need selectors that beat them.
   const ANY_BTN = "body :is(button,input[type=button],input[type=submit],input[type=reset],select,[role=button])";
-  const FACE = `${ANY_BTN}${MEDIA}:not([data-dus-cover])`, LABEL = `${ANY_BTN}${NI},${ANY_BTN} *${NI}`;
+  const FACE = `${ANY_BTN}${MEDIA}[data-dus-face]`, LABEL = `${ANY_BTN}${NI},${ANY_BTN} *${NI}`;
   const TXT = "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=image]):not([type=file]),textarea";
   const RULES = [
     // ----- level 1 (low): colours, fonts, links -----
@@ -269,10 +269,21 @@
       document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
   };
-  // color.button: tag big buttons laid over other content (a click area over a card, the side strips of a carousel). A grey face would hide what is under them.
-  // ponytail: "over other content" is guessed from position and height; a real overlap test would need hit-testing every button
-  const covers = () => tagging("data-dus-cover", () => {
-    for (const b of document.querySelectorAll(ANY_BTN)) b.toggleAttribute("data-dus-cover", /absolute|fixed/.test(getComputedStyle(b).position) && b.offsetHeight > 64);
+  // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
+  // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).
+  // On the grey page a see-through button looks the same, so a button this misses loses nothing.
+  // ponytail: only neighbours in the same parent are checked; a small button over something elsewhere still gets a face
+  const faces = () => tagging("data-dus-face", () => {
+    const around = new Map(); // parent -> boxes of its children that are not buttons
+    for (const b of document.querySelectorAll(ANY_BTN)) {
+      const r = b.getBoundingClientRect(), up = b.parentElement;
+      let ok = r.height > 0 && r.height <= 48 && r.width <= 240;
+      if (ok) {
+        if (!around.has(up)) around.set(up, [...up.children].filter(c => !c.matches(ANY_BTN)).map(c => c.getBoundingClientRect()));
+        ok = !around.get(up).some(o => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2);
+      }
+      b.toggleAttribute("data-dus-face", ok);
+    }
   });
   // list.bullets: tag lists the site still lays out as plain lists, so the CSS rule gives only those their bullets back.
   // Menus built from lists (flex, grid, floated or inline items) are not tagged: a bullet there makes items wider and can wrap them out of sight.
@@ -357,7 +368,7 @@
     ctx = { domain, seed: hash(domain), cfg };
     const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
     if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
-    covers();
+    faces();
     if (level >= 3) { unstick(); bullets(); }
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }
