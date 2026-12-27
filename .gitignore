@@ -1,0 +1,5 @@
+node_modules/
+# This machine only: local paths and personal notes
+CLAUDE.local.md
+# Session record: local until the owner decides to publish it
+docs/HANDOFF.md

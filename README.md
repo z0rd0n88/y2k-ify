@@ -1,4 +1,4 @@
-# Kitschscape
+# Y2K-ify
 
 A Chrome extension that makes every website look like it's 1997.
 
@@ -43,9 +43,18 @@ All decorations are click-through, so they never block a link or button.
 
 ## Configure it
 
-Everything is controlled by [`effects.yaml`](effects.yaml):
+**Settings page:** right-click the toolbar icon and pick **Options**. Changes save by themselves and open tabs update right away.
+
+- **Translation strength:** Low (colours, fonts, links), Medium (plus buttons, text boxes, square corners, scrollbars; the default) or High (plus page structure). Every rule and its level is listed in [`docs/TRANSLATION_MAP.md`](docs/TRANSLATION_MAP.md).
+- **Decorations:** on or off, how many per site, how often each category shows up, and a tick box for each of the 47.
+- **Fine tuning:** the numbers below.
+- **Reset to defaults** goes back to `effects.yaml`.
+
+**Defaults file:** [`effects.yaml`](effects.yaml) holds the defaults the settings page starts from:
 
 ```yaml
+strength: medium        # low, medium or high
+effects_enabled: on     # master switch for the decorations
 min_effects: 4          # how many effects each site gets (range)
 max_effects: 7
 
@@ -64,12 +73,14 @@ effects:
   p-pizza: off
 ```
 
-After editing, save the file and click the reload arrow for Kitschscape on `chrome://extensions`. Reloading also rolls a fresh random set for every site. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
+After editing, save the file and click the reload arrow for Y2K-ify on `chrome://extensions`. Reloading also rolls a fresh random set for every site. The settings page saves only the values you changed there; each of those keeps winning over the file until you set it back or press **Reset to defaults**. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
 
 ## How it works
 
 - `manifest.json`: Manifest V3, one permission (`storage`), one content script on all pages.
 - `content.js`: injects the base CSS and the picked effects as constructed stylesheets (effects sit in a CSS `@layer` so they win over page styles), runs the JS effects (sparkles, falling items, bars, popup) as fixed, click-through overlays, and removes everything cleanly when toggled off.
+- `options.html`, `options.js`, `catalog.js`: the settings page and the list of decorations it shows. Saved settings live in `chrome.storage.local` and are laid over `effects.yaml`.
+- `docs/TRANSLATION_MAP.md`: every translation rule, its level, and what is planned.
 - `background.js`: the toolbar toggle and badge, a small YAML reader for `effects.yaml`, and the per-site picks, kept in `chrome.storage.session` so a site keeps its look until the browser closes.
 - `effects.yaml`: the settings above.
 

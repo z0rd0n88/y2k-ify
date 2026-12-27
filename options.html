@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings</title>
+<style>
+  body { background: #008080; color: #000; font: 13px Arial, Helvetica, sans-serif; margin: 0; padding: 16px; }
+  .win { background: #c0c0c0; border: 2px outset #fff; max-width: 760px; margin: 0 auto 16px; }
+  .bar { background: #000080; color: #fff; font-weight: bold; padding: 4px 8px; }
+  .body { padding: 12px; }
+  fieldset { border: 2px groove #fff; margin: 0 0 12px; padding: 8px 10px; }
+  legend { font-weight: bold; padding: 0 4px; }
+  label { display: block; margin: 4px 0; }
+  .hint { color: #404040; margin-left: 22px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .row label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+  input[type=number] { width: 80px; border: 2px inset #808080; padding: 2px; font: 13px "Courier New", monospace; }
+  input[type=range] { width: 140px; }
+  button { background: #c0c0c0; border: 2px outset #fff; padding: 3px 12px; font: 13px Arial, sans-serif; cursor: pointer; }
+  button:active { border-style: inset; }
+  .fx { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 12px; margin-top: 4px; }
+  .fx label { display: flex; gap: 6px; align-items: baseline; }
+  code { font: 12px "Courier New", monospace; color: #000080; }
+  #status { min-height: 18px; font-weight: bold; color: #006000; }
+  .pct { display: inline-block; width: 40px; text-align: right; font: 13px "Courier New", monospace; }
+  .off { opacity: .45; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar" id="title">Settings</div>
+  <div class="body">
+    <fieldset>
+      <legend>Translation strength</legend>
+      <label><input type="radio" name="strength" value="low"> <b>Low</b>: paint job</label>
+      <div class="hint">90s colours, fonts and links. Shapes and layout stay modern.</div>
+      <label><input type="radio" name="strength" value="medium"> <b>Medium</b>: the classic look</label>
+      <div class="hint">Low, plus 90s buttons and text boxes, square corners, no shadows or blur, chunky scrollbars.</div>
+      <label><input type="radio" name="strength" value="high"> <b>High</b>: full 1997</label>
+      <div class="hint">Medium, plus page structure: small centered headings, rules between sections, bulleted lists, bracketed nav links, square images, top bars that scroll away.</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Decorations</legend>
+      <label><input type="checkbox" id="effects_enabled"> <b>Add random 90s decorations to each site</b></label>
+      <div id="fxbody">
+        <div class="row">
+          <label>Each site gets between <input type="number" id="min_effects" min="0" max="20" step="1"></label>
+          <label>and <input type="number" id="max_effects" min="0" max="20" step="1"> decorations</label>
+          <button id="reroll" type="button">Roll new picks for every site</button>
+        </div>
+        <div id="cats"></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Fine tuning</legend>
+      <div id="tuning"></div>
+    </fieldset>
+
+    <div class="row">
+      <button id="reset" type="button">Reset to defaults</button>
+      <span id="status"></span>
+    </div>
+    <p>Changes save by themselves and open tabs update right away. What each strength does, rule by rule, is in <code>docs/TRANSLATION_MAP.md</code>.</p>
+  </div>
+</div>
+<script src="catalog.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
