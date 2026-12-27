@@ -39,7 +39,7 @@ Every rule must follow these. If a new rule breaks one, it does not go in.
 |---|---|---|---|---|---|
 | **Low** | Paint job | 12 | Colours, fonts, links, text selection | Shapes, corners, shadows, spacing, layout, sizes | None: no sizes or positions change, except thin borders on buttons and text boxes |
 | **Medium** (default) | The classic look | 12 + 10 | Low, plus buttons, text boxes, square corners, no shadows or blur, dividers, table borders, scrollbars | Layout, heading sizes, image shapes, sticky bars | Small: buttons and text boxes change size, scrollbars get wider |
-| **High** | Full 1997 | 22 + 11 | Medium, plus page structure: heading sizes, rules between sections, bullets, bracketed nav links, square images, top bars that scroll away | Columns and grids (see section 6) | Real: text reflows because headings shrink, and fixed top bars move into the page |
+| **High** | Full 1997 | 22 + 11 | Medium, plus page structure: heading sizes, rules between sections, bullets, bracketed nav links, square images, top bars that scroll away | Columns and grids (see section 6) | Real: text reflows because headings shrink, and fixed top bars scroll away with the page |
 
 The strength is set on the settings page. The default comes from `strength:` in `effects.yaml`.
 
@@ -149,9 +149,9 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `layout.heading-rule` | High | Section headings set apart by white space | Grooved line under each section heading | `h2` |
 | `layout.section-rule` | High | Sections set apart by background bands or white space | Grooved line between neighbours and above the footer | `section + section`, `article + article`, `footer` |
 | `layout.footer-center` | High | Multi-column footer text | Centered | `footer` |
-| `layout.unstick` | High | Top bar that stays on screen while you scroll | Scrolls away with the page | JavaScript tags elements that are `fixed` or `sticky`, sit at the top of the window, are visible, are at least 80% of the window wide and less than 35% tall. CSS then sets a fixed bar to `position: absolute`, so it stays at the top of the page and nothing else moves, and a sticky bar to `position: relative`. Left alone: bars that are hidden or parked off screen, dialogs, pages that cannot scroll, and a fixed bar that would move or change size as `absolute` (the tag is tried, measured, and taken back). Checked at load, 0.8s, 2.5s and when the window is resized; each check judges every bar afresh. |
+| `layout.unstick` | High | Top bar that stays on screen while you scroll | Scrolls away with the page | JavaScript tags elements that are `fixed` or `sticky`, sit at the top of the window, are visible, are at least 80% of the window wide and less than 35% tall. CSS then sets a fixed bar to `position: absolute`, so it stays at the top of the page and nothing else moves, and a sticky bar to `position: relative`. Left alone: bars that are hidden or parked off screen, dialogs, pages that cannot scroll, and a fixed bar that would move or change size as `absolute` (the tag is tried, measured, and taken back). Checked at load, 0.8s and 2.5s, and only while the page is at the top, so a header the site fixes only after scrolling is left alone. When the window width changes, every bar is given back to the site until the next load. |
 | `nav.brackets` | High | Nav links as spaced words or pills | `[ Home ] [ About ]` | `nav a`, with `::before` and `::after`. Not forced: if the site already uses those for something, the site wins. |
-| `list.bullets` | High | Lists with bullets removed | Bullets and numbers back | JavaScript tags `ul` and `ol` lists the site still lays out as plain lists: the list is a block and its first item is an unfloated list item. Lists inside `nav` or anything with a `role` are skipped. Menus built from lists (flex, grid, floated or inline items) are not tagged, so they get no bullets. Checked at load, 0.8s, 2.5s and when the window is resized; a list that turns into a menu loses its tag at the next check. |
+| `list.bullets` | High | Lists with bullets removed | Bullets and numbers back | JavaScript tags `ul` and `ol` lists the site still lays out as plain lists: the list is a block and its first item is an unfloated list item. Lists inside `nav` or anything with a `role` are skipped. Menus built from lists (flex, grid, floated or inline items) are not tagged, so they get no bullets. Checked at load, 0.8s and 2.5s; a list that turns into a menu loses its tag at the next check. |
 
 ### 5.9 Media
 
@@ -347,5 +347,5 @@ These are places where the page today does not match the map.
 3. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
 4. **Background icons on elements with text** are removed by `color.surface`.
 5. **Dimmed text.** Text faded with `opacity` stays faded.
-6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. So is a list added to the page after that.
+6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that.
 7. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.

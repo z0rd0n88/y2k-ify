@@ -171,6 +171,35 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(wide.hd.tagged && !m.hd.tagged && m.hd.pos === 'static' && m.mn.docTop >= m.hd.height, `high: a bar the site stops fixing is released and the content sits below it (was tagged ${wide.hd.tagged}; now position ${m.hd.pos}, bar height ${m.hd.height}, content top ${m.mn.docTop})`);
   await p.close();
 
+  // a header the site fixes only while the page is scrolled ("affix"): loaded scrolled, then back to the top
+  const affix = `<html><head><style>body{margin:0}#hd{height:80px}#hd.site-fixed{position:fixed;top:0;left:0;right:0}</style></head><body>
+    <div style="height:100px">promo</div><header id=hd>Site menu</header><main id=mn><p style="margin:0;height:4000px">content</p></main>
+    <script>const f=()=>document.getElementById('hd').classList.toggle('site-fixed',scrollY>100);addEventListener('scroll',f);scrollTo(0,1500);f();</script></body></html>`;
+  p = await open('high', null, { html: affix, wait: 1000 });
+  const affixed = await rects(p);
+  await p.evaluate(() => { dispatchEvent(new Event('resize')); scrollTo(0, 0); }); await p.waitForTimeout(200);
+  m = await rects(p);
+  ok(affixed.hd.pos === 'fixed' && !m.hd.tagged && m.hd.pos === 'static' && m.hd.docTop === 100 && m.mn.docTop >= 180, `high: a header fixed only while scrolled goes back into the page at the top (position ${m.hd.pos}, header top ${m.hd.docTop}, content top ${m.mn.docTop})`);
+  await p.close();
+  // resize events must not touch the page: a page that watches attributes and fires resize would loop
+  p = await open('high', null, { html: barPage('top:0', 'first'), wait: 1000 });
+  const writes = await p.evaluate(async () => { let n = 0; new MutationObserver(r => { n += r.length; }).observe(document.body, { attributes: true, subtree: true });
+    for (let i = 0; i < 5; i++) { dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 20)); } return n; });
+  ok(writes === 0 && (await rects(p)).hd.tagged, `high: resize events change nothing on the page (${writes} attribute writes in 5 resizes)`);
+  // the site slides the bar away while scrolling down; a resize event at that moment must not make it stick again
+  await p.evaluate(async () => { scrollTo(0, 1500); const h = document.getElementById('hd'); h.style.transform = 'translateY(-100%)'; dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 50)); h.style.transform = ''; });
+  m = await rects(p);
+  ok(m.hd.tagged && m.hd.docTop === 0, `high: a bar that hides on scroll does not stick again after a resize event (top ${m.hd.docTop})`);
+  await p.close();
+  // html is locked but body is the scroller, so the page does scroll
+  p = await open('high', null, { html: `<html style="overflow:hidden;height:100%"><body style="margin:0;overflow:auto;height:100%"><header id=hd style="position:sticky;top:0;height:50px">Menu</header>${tall}</body></html>` });
+  await p.evaluate(() => { document.body.scrollTop = 600; });
+  m = await rects(p);
+  ok(m.hd.tagged && m.hd.viewTop === -600, `high: a sticky bar scrolls away on a page that scrolls inside body (after 600px it is at ${m.hd.viewTop})`);
+  await p.close();
+  m = await measure('high', barPage('top:0;bottom:20px;position:sticky', 'first'));
+  ok(m.hd.tagged && m.hd.docTop === 0, `high: a sticky bar that also sets bottom is not shifted (top ${m.hd.docTop})`);
+
   // ---------- list.bullets must leave menus built from lists alone ----------
   const items = css => [1, 2, 3, 4, 5].map(n => `<li ${n === 1 ? 'id=__ID__' : ''} style="${css}"><a href="#${n}">Item ${n}</a></li>`).join('');
   const listPage = `<html><body style="margin:0">

@@ -44,7 +44,7 @@
     ["layout.heading-rule", 3, `body h2{border-bottom:2px groove #808080!important}`],
     ["layout.section-rule", 3, `body section+section,body article+article,body footer{border-top:2px groove #808080!important}`],
     ["layout.footer-center", 3, `body footer{text-align:center!important}`],
-    ["layout.unstick", 3, `[data-dus-unstick=fixed]{position:absolute!important}[data-dus-unstick=sticky]{position:relative!important;top:auto!important}`],
+    ["layout.unstick", 3, `[data-dus-unstick=fixed]{position:absolute!important}[data-dus-unstick=sticky]{position:relative!important;top:auto!important;bottom:auto!important}`],
     ["nav.brackets", 3, `body nav a::before{content:"[ "}body nav a::after{content:" ]"}`],
     ["list.bullets", 3, `body ul[data-dus-list]>li:not([role]){list-style:disc inside!important}body ol[data-dus-list]>li:not([role]){list-style:decimal inside!important}`],
     ["media.link-border", 3, `body a:link img{outline:2px solid #0000ee!important;outline-offset:-2px}body a:visited img{outline:2px solid #551a8b!important;outline-offset:-2px}`],
@@ -256,14 +256,13 @@
     return { picks: mine, cfg };
   };
   // Two high-only rules need JavaScript to tag the elements CSS cannot find by itself: layout.unstick and list.bullets.
-  // A tagging pass runs at load, 0.8s, 2.5s and when the window is resized. Each pass judges every element afresh,
-  // so a tag is taken back when the site changes the element. All tags are removed on teardown.
+  // A tagging pass runs at load, 0.8s and 2.5s. All tags are removed on teardown.
   const tagging = (attr, pass) => {
     const go = () => { if (active && document.body) pass(); };
     const timers = [0, 800, 2500].map(ms => setTimeout(go, ms));
-    addEventListener("load", go); addEventListener("resize", go);
+    addEventListener("load", go);
     undo(() => {
-      timers.forEach(clearTimeout); removeEventListener("load", go); removeEventListener("resize", go);
+      timers.forEach(clearTimeout); removeEventListener("load", go);
       document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
   };
@@ -281,14 +280,23 @@
   // layout.unstick: tag top bars that are fixed or sticky, so the CSS rule lets them scroll away.
   // A fixed bar becomes absolute: it stays at the top of the page and takes no room, so nothing else moves.
   // A sticky bar is already in the page flow, so it becomes relative.
-  const locked = e => /hidden|clip/.test(getComputedStyle(e).overflowY);
-  const unstick = () => tagging("data-dus-unstick", () => {
-    // take every tag back first: the bar must be judged as the site styles it now, not as our rule left it
-    document.querySelectorAll("[data-dus-unstick]").forEach(e => e.removeAttribute("data-dus-unstick"));
-    // a page that cannot scroll has nothing to scroll away (body's overflow only locks the page when html leaves its own at visible)
-    if (locked(html) || (getComputedStyle(html).overflowY === "visible" && locked(document.body))) return;
+  // Bars are judged only while the page is at the top, and a tag then stays: many sites fix a header only once the page is scrolled,
+  // and tagging it there would pull it out of the page when the site lets go of it at the top.
+  const release = () => document.querySelectorAll("[data-dus-unstick]").forEach(e => e.removeAttribute("data-dus-unstick"));
+  const unstick = () => {
+    // A new window width can switch the site to another layout, where the bar may not be fixed at all. Give every bar back to the site then.
+    let width = innerWidth;
+    const resized = () => { if (innerWidth !== width) { width = innerWidth; release(); } };
+    addEventListener("resize", resized); undo(() => removeEventListener("resize", resized));
+    tagging("data-dus-unstick", tagBars);
+  };
+  const tagBars = () => {
+    const body = document.body, page = getComputedStyle(html).overflowY, inner = getComputedStyle(body).overflowY;
+    if (scrollY >= 1 || body.scrollTop >= 1) return;
+    // a page that cannot scroll has nothing to scroll away: html is locked and body does not scroll by itself, or body's lock applies to the page
+    if (/hidden|clip/.test(page) ? !/auto|scroll/.test(inner) : page === "visible" && /hidden|clip/.test(inner)) return;
     for (const el of document.querySelectorAll("body header,body nav,body [class*=sticky i],body [class*=fixed i],body [class*=navbar i]")) {
-      if (el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
+      if (el.hasAttribute("data-dus-unstick") || el.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")) continue;
       const st = getComputedStyle(el), pos = st.position;
       if (pos !== "fixed" && pos !== "sticky") continue;
       // never reveal a bar the site is hiding: it must be on screen and visible right now
@@ -300,9 +308,9 @@
       // As position:absolute the bar is placed and sized against its nearest positioned ancestor, not the window.
       // Keep the tag only if the bar is still the same size and at the same place on the page; otherwise leave it fixed.
       const a = el.getBoundingClientRect();
-      if (Math.abs(a.top + scrollY - r.top) > 1 || Math.abs(a.left + scrollX - r.left) > 1 || Math.abs(a.width - r.width) > 1 || Math.abs(a.height - r.height) > 1) el.removeAttribute("data-dus-unstick");
+      if (Math.abs(a.top - r.top) > 1 || Math.abs(a.left + scrollX - r.left) > 1 || Math.abs(a.width - r.width) > 1 || Math.abs(a.height - r.height) > 1) el.removeAttribute("data-dus-unstick");
     }
-  });
+  };
 
   // ---------- on / off ----------
   // Styles go in adoptedStyleSheets: immune to head swaps, page CSP and a missing <head>. Falls back to a <style> tag.
