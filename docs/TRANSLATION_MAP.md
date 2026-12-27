@@ -30,7 +30,7 @@ Every rule must follow these. If a new rule breaks one, it does not go in.
 4. **Never change `display`, `visibility` or page animations.** Many sites reveal content with an animation or a class swap. Turning those off can leave content hidden for good.
 5. **Media is content.** Images, video, canvas and SVG are never recoloured or hidden. Rules may put a frame around them, nothing more.
 6. **Levels stack.** Medium is Low plus more rules. High is Medium plus more rules. No rule is switched off by a higher level.
-7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: three rules, `color.button`, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
+7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: four rules, `color.button`, `color.overlay`, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
 8. **Nothing leaves the page.** Rules never read page text, forms or cookies.
 
 ## 3. The three strengths
@@ -89,7 +89,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `color.page` | Low | Any page background: white, dark mode, brand colour, gradient | Flat grey `#c0c0c0`, black text | `html`, `body` |
 | `color.text` | Low | Text in brand colours, greys, light-on-dark, syntax-coloured code | Black | Every element in `body` except media |
 | `color.surface` | Low | Coloured panels, cards, hero bands, gradients, background photos behind text | Transparent, so the page grey shows through. Background images behind text are removed. | Every non-empty element in `body` except media. Empty elements are skipped because they are usually icons or bars drawn with a background. |
-| `color.overlay` | Low | Headers, nav bars, dialogs, menus and listboxes that float over other content | Solid grey, so text under them cannot show through | `header`, `nav`, `dialog`, `[role=dialog]`, `[role=menu]`, `[role=listbox]`, `[aria-modal=true]` |
+| `color.overlay` | Low | Headers, nav bars, dialogs, menus and listboxes that float over other content | Solid grey, so text under them cannot show through | `header`, `nav`, `dialog`, `[role=dialog]`, `[role=menu]`, `[role=listbox]`, `[aria-modal=true]`. JavaScript also tags what the site itself draws solid in a layer over the page (`absolute`, `fixed` or `sticky`, and up to six levels into it), so menus and popups without a role are found. Nearly solid (90%) counts as solid; layers the site leaves more see-through stay that way, and so does the layer that holds the main page. Checked at load, 0.8s and 2.5s, when something is added to the page, and when a layer's attributes or inline background change. Tagged elements are also checked every second, so the grey goes when the site clears a layer in any other way. |
 | `color.button` | Low | Brand-coloured buttons with white labels | Black label on a grey face, thin grey border, no gradient | `button`, button-type inputs, `select`, `[role=button]`. The grey face goes only on buttons JavaScript tags as ordinary: at most 240 by 48px, not `absolute` or `fixed` (nor is their parent), and not overlapping a neighbour in the same parent. Other buttons with content in them stay see-through, so a click area over a card does not hide the card. Checked at load, 0.8s and 2.5s. |
 | `color.input` | Low | Text boxes styled to match the site theme | White box, black text, thin grey border | Text-like `input` types and `textarea` |
 | `color.selection` | Low | Brand-coloured text selection | White on navy | `::selection` |
@@ -126,7 +126,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 |---|---|---|---|---|
 | `control.button` | Medium | Flat or pill buttons | Raised button: `2px outset` border, 13px Arial label, tight padding | Same as `color.button` |
 | `control.button-press` | Medium | Colour change on press | Border flips to `inset` while pressed | `:active` on buttons |
-| `control.input` | Medium | Borderless or underlined text boxes | Sunken box: `2px inset` border, Courier New 13px | Same as `color.input` |
+| `control.input` | Medium | Borderless or underlined text boxes | Sunken box: `2px inset` border, Courier New 13px, 2px of space above and below. The space left and right stays, because icons often sit there; one-character boxes get 2px all round. | Same as `color.input` |
 
 ### 5.6 Dividers and tables
 
@@ -184,7 +184,7 @@ Each row has a 90s answer and the level it would belong to. "Will not do" rows a
 | Tabs | A row of links with the current one in bold | High | Planned for `[role=tab]`. |
 | Breadcrumbs with chevron icons | `Home > Products > Shoes` | High | Planned. |
 | Pagination buttons | `[Prev] 1 2 3 [Next]` | High | Planned. |
-| Dropdown and mega menus | A plain bordered list | Medium | Partly done by `color.overlay` (`[role=menu]`). Menus without a role are missed. |
+| Dropdown and mega menus | A plain bordered list | Medium | Partly done: `color.overlay` gives the solid background. The border is planned. |
 | "Skip to content" and other hidden helpers | Leave hidden | n/a | **Will not do.** Never reveal hidden content. |
 
 ### 6.3 Controls and forms
@@ -322,7 +322,7 @@ Where a decoration and a High rule do the same thing (`h-center` and `layout.hea
 4. **Both sheets are attached to the document directly** (`adoptedStyleSheets`), not as `<style>` tags. Sites that rebuild their `<head>` cannot remove them.
 5. **First paint.** The page reads the saved strength from storage and applies it straight away. If the full settings (which include the `effects.yaml` default) disagree, the sheet is swapped once.
 6. **Settings changes are live.** Saving on the settings page makes every open tab remove everything and translate again with the new settings.
-7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `color.button`, `layout.unstick` and `list.bullets` add.
+7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `color.button`, `color.overlay`, `layout.unstick` and `list.bullets` add.
 
 ## 10. Changing the map
 
@@ -348,5 +348,5 @@ These are places where the page today does not match the map.
 5. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
 6. **Background icons on elements with text** are removed by `color.surface`.
 7. **Dimmed text.** Text faded with `opacity` stays faded.
-8. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A button added after that has no grey face.
+8. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A button added after that has no grey face. A menu stays see-through if it becomes solid or starts to float only because a class changes on an element around it (`color.overlay`).
 9. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.

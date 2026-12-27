@@ -172,6 +172,88 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await p.evaluate(() => document.querySelectorAll('[data-dus-face]').length)) === 0, 'medium: a parent with hundreds of neighbours is skipped, so the check stays fast');
   await p.close();
 
+  // ---------- menus and popups the site draws solid must stay solid ----------
+  const panelPage = `<html><head><style>.menu{position:absolute;top:20px;left:0;width:200px}#p1{background:#fff;transition:background-color 1s}#p3{background:linear-gradient(#fff,#eee)}</style></head><body><p>Page text under the menus</p>
+    <div id=p1 class=menu style="display:none"><a href="#1">Menu link</a></div>
+    <div class=menu id=p2w><div id=p2 style="background:#123"><b id=p2i style="background:#456">Inner panel</b><div id=p2s class=menu style="left:200px;background:#eee">Submenu</div></div></div>
+    <div id=p3 class=menu><b>Gradient</b></div>
+    <div id=p4 class=menu style="background:rgba(0,0,0,.5)"><b>Dim layer</b></div>
+    <div id=p5 class=menu><b>No background</b></div>
+    <div id=p6 class=menu style="background:linear-gradient(transparent,#000)"><b>Photo caption shade</b></div>
+    <div id=p7 class=menu style="background:url(${GIF})"><b>Picture</b></div>
+    <div id=p8 style="background:#fff"><b>In the page flow</b></div>
+    <input id=s1 type=search style="padding:10px 12px 10px 48px"><div id=box></div></body></html>`;
+  const bgOf = (q, id) => cs(q, id, 'backgroundColor');
+  for (const s of ['low', 'medium', 'high']) {
+    p = await open(s, null, { html: panelPage });
+    ok(await bgOf(p, 'p1') === GREY && await bgOf(p, 'p2') === GREY && await bgOf(p, 'p2s') === GREY && await bgOf(p, 'p3') === GREY, `${s}: menus the site draws solid are solid grey (${await bgOf(p, 'p1')}, ${await bgOf(p, 'p2')}, submenu ${await bgOf(p, 'p2s')}, ${await bgOf(p, 'p3')})`);
+    const clear = []; for (const id of ['p2w', 'p2i', 'p4', 'p5', 'p6', 'p7', 'p8']) if (await bgOf(p, id) !== CLEAR) clear.push(id);
+    ok(clear.length === 0, `${s}: layers that let the page show through stay see-through (grey: ${clear.join(', ')})`);
+    await p.close();
+  }
+  p = await open('medium', null, { html: panelPage });
+  await p.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<ul id=late1 style="position:absolute;top:0;background:#fff"><li>Suggestion</li></ul>'; document.getElementById('box').append(d); });
+  await p.waitForTimeout(100);
+  ok(await bgOf(p, 'late1') === GREY, 'medium: a menu added to the page later is solid too (' + await bgOf(p, 'late1') + ')');
+  await p.evaluate(() => { const w = document.createElement('div'); w.id = 'late2'; w.style.cssText = 'position:absolute;top:0'; document.body.append(w); });
+  await p.waitForTimeout(100);
+  await p.evaluate(() => { document.getElementById('late2').innerHTML = '<div><div><div><div><div id=late3 style="background:#fff">Chat</div></div></div></div></div>'; });
+  await p.waitForTimeout(100);
+  ok(await bgOf(p, 'late3') === GREY, 'medium: content filled into an empty popup later is solid too (' + await bgOf(p, 'late3') + ')');
+  ok(await cs(p, 's1', 'paddingLeft') === '48px' && await cs(p, 's1', 'paddingRight') === '12px' && await cs(p, 's1', 'paddingTop') === '2px', 'medium: a search box keeps its side spacing, so an icon does not cover the text (' + await cs(p, 's1', 'padding') + ')');
+  await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
+  await p.evaluate(() => { document.getElementById('box').innerHTML = '<div style="position:absolute;background:#fff">After off</div>'; }); await p.waitForTimeout(100);
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-panel]').length)) === 0 && p.__errs.length === 0, 'off removes the panel tags and stops watching the page');
+  await p.close();
+
+  // ---------- solid panels must follow the site, and must not disturb it ----------
+  const live = `<html><head><style>.lay{position:fixed;top:0;left:0;right:0;height:200px}.open{background:#fff}#fade{transition:all .3s;background:rgba(0,0,0,.5)}#pop{transition:opacity .4s;opacity:0;background:#fff}#pop.on{opacity:1}</style></head><body><p>Page text</p>
+    <div id=o1 class="lay open" style="pointer-events:none"><b>Loading</b></div>
+    <div id=line class=lay style="background:linear-gradient(red,red) no-repeat 0 0/100% 3px"><b>Line</b></div>
+    <div id=none class=lay style="background:oklch(.5 .1 200 / none)"><b>None</b></div>
+    <div id=fade class=lay><b>Dim</b></div><div id=pop class=lay><b>Pop</b></div>
+    <div id=vue class=lay style="background:#0a0"><!----></div>
+    <div class=lay><form><input name=children></form></div><div id=after class=lay style="background:#fff"><b>After the form</b></div>
+    <div id=app style="position:absolute;inset:0;background:#fff;z-index:-1"><main>The page</main></div>
+    <input id=digit maxlength=1 style="width:30px;padding:10px"></body></html>`;
+  p = await open('low', null, { html: live, wait: 600 });
+  ok(await bgOf(p, 'o1') === GREY && await bgOf(p, 'after') === GREY, 'low: a solid layer is grey, also after a form with a field named children (' + await bgOf(p, 'o1') + ', ' + await bgOf(p, 'after') + ')');
+  ok(await bgOf(p, 'line') === CLEAR && await bgOf(p, 'none') === CLEAR, 'low: a thin gradient line and a colour with no alpha are not solid (' + await bgOf(p, 'line') + ', ' + await bgOf(p, 'none') + ')');
+  ok(await bgOf(p, 'app') === CLEAR, 'low: the layer that holds the main page is not a popup, so page patterns show (' + await bgOf(p, 'app') + ')');
+  ok(await bgOf(p, 'vue') === 'rgb(0, 170, 0)', 'low: an element that holds only a comment keeps its colour (' + await bgOf(p, 'vue') + ')');
+  await p.evaluate(() => { document.getElementById('o1').classList.remove('open'); }); await p.waitForTimeout(100);
+  ok(await bgOf(p, 'o1') === CLEAR, 'low: a layer the site makes see-through again loses its grey (' + await bgOf(p, 'o1') + ')');
+  await p.evaluate(() => { document.getElementById('o1').classList.add('open'); }); await p.waitForTimeout(100);
+  ok(await bgOf(p, 'o1') === GREY, 'low: and gets it back when the site makes it solid again');
+  await p.evaluate(() => { window.__ev = []; for (const t of ['transitionrun', 'transitionend', 'transitioncancel']) document.addEventListener(t, e => window.__ev.push(e.target.id + ':' + t), true);
+    document.getElementById('pop').classList.add('on'); setTimeout(() => document.getElementById('pop').append(document.createElement('i')), 100); });
+  await p.waitForTimeout(2300); // covers the passes at 0.8s and 2.5s
+  const ev = await p.evaluate(() => window.__ev);
+  ok(ev.includes('pop:transitionend') && !ev.some(x => x.endsWith('transitioncancel')) && !ev.some(x => x.startsWith('fade')), 'low: the site\'s own transitions run to the end and none are started (' + [...new Set(ev)].join(', ') + ')');
+  ok(await bgOf(p, 'pop') === GREY, 'low: a popup that fades in is solid when it is open');
+  const loops = await p.evaluate(async () => { let n = 0; const b = document.querySelector('#fade b'); const mo = new MutationObserver(() => { if (++n < 500) b.textContent = 'n' + n; }); mo.observe(document.body, { attributes: true, subtree: true });
+    b.textContent = 'start'; const i = document.createElement('i'); i.textContent = 'x'; b.parentElement.append(i); await new Promise(r => setTimeout(r, 1000)); mo.disconnect(); return n; });
+  ok(loops < 10, 'low: a page that rewrites a layer whenever an attribute changes does not loop (' + loops + ' calls)');
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-still],[data-dus-panel=probe]').length)) === 0 && p.__errs.length === 0, 'low: no test marks are left behind ' + p.__errs.join('; '));
+  await p.close();
+  // however the site clears a solid layer, the grey must go: it would hide the page
+  const clearing = `<html><head><style>.c{position:fixed;inset:0;pointer-events:none}.c.a,.c[data-state=open],body[data-m=on] .v,.open~.s,:checked~.k{background:#fff}.w{background:var(--b,#fff)}@keyframes out{to{background:transparent}}.x{background:#fff}.x.go{animation:out .2s forwards}
+    .long{background:#fff;transition:transform 60s}</style></head><body data-m=on><p>Page</p><i class=open id=sib></i><input type=checkbox id=chk checked>
+    <div id=c1 class=c data-state=open><b>1</b></div><div id=c2 class="c v"><b>2</b></div><div id=c3 class="c s"><b>3</b></div><div id=c4 class="c k"><b>4</b></div><div id=c5 class="c w"><b>5</b></div><div id=c6 class="c x"><b>6</b></div><div id=c7 class="c a"><b>7</b></div>
+    <div id=c8 class="c long"><b>8</b></div><div class=c><div id=d1 class=dd><b>Menu</b></div></div><style>.dd.show{background:#fff}</style></body></html>`;
+  p = await open('low', null, { html: clearing, wait: 2800 });
+  const ids = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'], greys = async () => { const r = []; for (const id of ids) if (await bgOf(p, id) === GREY) r.push(id); return r.join(','); };
+  const atFirst = await greys();
+  await p.evaluate(() => { const $ = i => document.getElementById(i); $('c1').dataset.state = 'closed'; document.body.dataset.m = 'off'; $('sib').className = ''; $('chk').checked = false; document.documentElement.style.setProperty('--b', 'transparent');
+    $('c6').classList.add('go'); $('c7').animate([{ background: '#fff' }, { background: 'transparent' }], { duration: 100, fill: 'forwards' }); $('c8').style.transform = 'translateX(5px)'; setTimeout(() => { $('c8').className = 'c'; }, 50); $('d1').className = 'dd show'; });
+  await p.waitForTimeout(1500);
+  ok(atFirst === ids.join(',') && await greys() === '', `low: grey goes whichever way the site clears a layer (grey at first: ${atFirst}; left: ${await greys()})`);
+  ok(await bgOf(p, 'd1') === GREY, 'low: a menu inside a layer that gets its background from its own class is solid (' + await bgOf(p, 'd1') + ')');
+  await p.close();
+  p = await open('medium', null, { html: live });
+  ok(await cs(p, 'digit', 'paddingLeft') === '2px', 'medium: a one-digit code box keeps room for its digit (' + await cs(p, 'digit', 'padding') + ')');
+  await p.close();
+
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
   const barPage = (css, where = 'last', bodyCss = '', attrs = '', wrap = b => b) => {
