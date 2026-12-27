@@ -10,6 +10,9 @@
   const MEDIA = ":not(img):not(video):not(canvas):not(svg):not(svg *):not(picture):not(iframe):not(option)";
   const NI = ':not(i):not(code):not(pre):not(kbd):not(samp):not(svg *):not(pre *):not(code *):not(kbd *):not(samp *):not([class*="icon" i]):not([class*="fa-" i]):not([class*="material" i]):not([class*="glyph" i]):not([class*="symbol" i]):not([class*="emoji" i])';
   const BTN = "body button,body input[type=button],body input[type=submit],body input[type=reset],body select,body [role=button]";
+  // The long :not() chains make color.surface and type.body stronger than BTN, so the face and the label need selectors that beat them.
+  const ANY_BTN = "body :is(button,input[type=button],input[type=submit],input[type=reset],select,[role=button])";
+  const FACE = `${ANY_BTN}${MEDIA}[data-dus-face]`, LABEL = `${ANY_BTN}${NI},${ANY_BTN} *${NI}`;
   const TXT = "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=image]):not([type=file]),textarea";
   const RULES = [
     // ----- level 1 (low): colours, fonts, links -----
@@ -25,13 +28,13 @@
     ["link.visited", 1, `a:visited,a:visited *{color:#551a8b!important}`],
     ["link.active", 1, `a:active,a:active *{color:#ff0000!important}`],
     // after the link rules on purpose: a link with role=button ties with them, and the button colour must win (as in 1.1)
-    ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}`],
+    ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}${FACE}{background-color:#c0c0c0!important;background-image:none!important}`],
     // ----- level 2 (medium): controls and surfaces -----
     ["shape.flat", 2, `body *${MEDIA}{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;filter:none!important}`],
     ["motion.transitions", 2, `body *${MEDIA}{transition:none!important}`],
     ["type.metrics", 2, `body{font-size:16px!important;line-height:1.35!important}`],
     ["type.heading", 2, `h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}`],
-    ["control.button", 2, `${BTN}{border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;padding:2px 8px!important;cursor:pointer}`],
+    ["control.button", 2, `${BTN}{border:2px outset #fff!important;font:13px Arial,Helvetica,sans-serif!important;padding:2px 8px!important;cursor:pointer}${LABEL}{font-family:Arial,Helvetica,sans-serif!important}`],
     ["control.button-press", 2, `button:active,input[type=button]:active,input[type=submit]:active,[role=button]:active{border-style:inset!important}`],
     ["control.input", 2, `${TXT}{border:2px inset #808080!important;font:13px "Courier New",monospace!important;padding:2px!important}`],
     ["rule.hr", 2, `hr{border:2px groove #808080!important;background:none!important;height:auto!important}`],
@@ -255,7 +258,7 @@
     } catch (e) {}
     return { picks: mine, cfg };
   };
-  // Two high-only rules need JavaScript to tag the elements CSS cannot find by itself: layout.unstick and list.bullets.
+  // Three rules need JavaScript to tag the elements CSS cannot find by itself: color.button, and at high layout.unstick and list.bullets.
   // A tagging pass runs at load, 0.8s and 2.5s. All tags are removed on teardown.
   const tagging = (attr, pass) => {
     const go = () => { if (active && document.body) pass(); };
@@ -266,6 +269,22 @@
       document.querySelectorAll(`[${attr}]`).forEach(e => e.removeAttribute(attr));
     });
   };
+  // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
+  // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).
+  // A button this misses only lacks its grey face.
+  // ponytail: positioned buttons get no face at all, and otherwise only neighbours in the same parent are checked (none past 500, the check would be slow)
+  const faces = () => tagging("data-dus-face", () => {
+    const around = new Map(); // parent -> boxes of its children that are not buttons
+    for (const b of document.querySelectorAll(ANY_BTN)) {
+      const r = b.getBoundingClientRect(), up = b.parentElement;
+      let ok = r.height > 0 && r.height <= 48 && r.width <= 240 && ![b, up].some(e => /absolute|fixed/.test(getComputedStyle(e).position));
+      if (ok) {
+        if (!around.has(up)) around.set(up, [...up.children].filter(c => !c.matches(ANY_BTN)).map(c => c.getBoundingClientRect()));
+        ok = around.get(up).length <= 500 && !around.get(up).some(o => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2);
+      }
+      b.toggleAttribute("data-dus-face", ok);
+    }
+  });
   // list.bullets: tag lists the site still lays out as plain lists, so the CSS rule gives only those their bullets back.
   // Menus built from lists (flex, grid, floated or inline items) are not tagged: a bullet there makes items wider and can wrap them out of sight.
   const plainList = l => {
@@ -349,6 +368,7 @@
     ctx = { domain, seed: hash(domain), cfg };
     const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
     if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
+    faces();
     if (level >= 3) { unstick(); bullets(); }
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }
