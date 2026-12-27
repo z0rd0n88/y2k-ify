@@ -271,29 +271,34 @@
   };
   // color.overlay: menus, suggestion lists and popups lie over the page, so they need a solid background to be readable.
   // Look at every layer (absolute, fixed or sticky) and six levels into it, and tag what the site itself draws solid. Only that:
-  // a grey background there hides nothing the site did not already hide. When the site changes a tagged element, it is judged again.
+  // a grey background there hides nothing the site did not already hide.
+  // The site can clear its background in many ways (an attribute, a variable, an animation), so tagged elements are also judged again every second.
   const alpha = c => { const m = /rgba\(.*,\s*([\d.]+)\)|\/\s*([\d.]+|none)\s*\)/.exec(c); return c === "transparent" ? 0 : m ? parseFloat(m[1] || m[2]) || 0 : 1; };
   const solid = st => alpha(st.backgroundColor) >= .9 || (/gradient/.test(st.backgroundImage) && !/url\(|rgba\(|transparent|\//.test(st.backgroundImage)
-    && /^(auto|cover)(, (auto|cover))*$/.test(st.backgroundSize) && /^0% 0%(, 0% 0%)*$/.test(st.backgroundPosition)); // a sized gradient can be a thin line
+    && /^(auto|cover|100% 100%)(, (auto|cover|100% 100%))*$/.test(st.backgroundSize) && /^0% 0%(, 0% 0%)*$/.test(st.backgroundPosition)); // a sized gradient can be a thin line
   const isLayer = e => /absolute|fixed|sticky/.test(getComputedStyle(e).position);
   const kids = Object.getOwnPropertyDescriptor(Element.prototype, "children").get; // a form field named "children" hides form.children
-  const inlineBg = e => e.style ? e.style.background + e.style.backgroundColor + e.style.backgroundImage : "";
+  const inlineBg = e => e.style ? e.style.background + e.style.backgroundColor + e.style.backgroundImage + e.style.position : "";
   const panels = () => {
-    const judged = new WeakMap(), queue = new Set(), added = new Set(), changed = new Set();
+    const judged = new WeakMap(), waiting = new WeakMap(), queue = new Set(), added = new Set(), changed = new Set();
     let frame = 0, page = new Set();
     const wake = () => { frame = frame || requestAnimationFrame(run); };
     // the elements that hold the main page are the page itself, not something lying over it
     const findPage = () => { page = new Set(); for (let m of document.querySelectorAll("main,[role=main]")) for (; m; m = m.parentElement) page.add(m); };
     const want = (e, depth) => {
+      if (typeof e.closest !== "function" || typeof e.matches !== "function") return; // a form with a field of that name
       if (page.has(e) || e.closest(depth ? "svg,[data-dus],[data-dus-panel=on]" : "svg,[data-dus]") || e.matches(ANY_BTN) || !e.matches("body *" + MEDIA)) return;
       if (!judged.has(e)) queue.add(e);
       if (depth < 6) for (const c of kids.call(e)) want(c, depth + 1);
     };
     const again = e => { judged.delete(e); queue.add(e); };
+    const tagged = (e = document) => e.querySelectorAll("[data-dus-panel]");
     const digest = () => {
       if (added.size || changed.size) findPage();
       for (const e of added) {
         if (!e.isConnected || !document.body.contains(e)) continue;
+        if (e.hasAttribute("data-dus-panel")) again(e); // put back, or a copy that brought our tag along
+        tagged(e).forEach(again);
         for (const x of [e, ...e.querySelectorAll("*")]) if (isLayer(x)) want(x, 0);
         const path = [];
         for (let up = e.parentElement; up && up !== document.body && path.length < 6; up = up.parentElement) {
@@ -303,38 +308,47 @@
       }
       for (const e of changed) {
         if (!e.isConnected) continue;
-        if (e.hasAttribute("data-dus-panel")) again(e); else if (isLayer(e) && document.body.contains(e)) { judged.delete(e); want(e, 0); }
-        e.querySelectorAll("[data-dus-panel]").forEach(again);
+        if (judged.has(e) || e.hasAttribute("data-dus-panel")) again(e);
+        if (isLayer(e) && document.body.contains(e)) want(e, 0);
+        tagged(e).forEach(again);
       }
       added.clear(); changed.clear();
     };
     // Our own rules hide the site's backgrounds. Lift them for a moment, read them all, then decide.
-    // Transitions are held meanwhile so this starts none; an element with one running waits until it has finished.
+    // Where the site fades backgrounds, transitions are held meanwhile so this starts none. If one is running there, the element waits
+    // for it to finish, and after a second it waits without its grey: see-through is the safe side.
     const run = () => {
       frame = 0;
       if (!active || !document.body) return;
       digest();
-      const batch = [];
+      const batch = [], still = [];
       for (const e of queue) {
         if (batch.length >= 1500) break; // keep a frame short on very large pages
         queue.delete(e);
         if (!e.isConnected || e.matches(":empty")) { e.removeAttribute("data-dus-panel"); continue; }
-        const busy = /[1-9]/.test(getComputedStyle(e).transitionDuration) ? e.getAnimations().filter(a => a instanceof CSSTransition) : [];
-        if (busy.length) Promise.allSettled(busy.map(a => a.finished)).then(() => { if (active) { queue.add(e); wake(); } }); else batch.push(e);
+        const st = getComputedStyle(e), fades = /[1-9]/.test(st.transitionDuration) && /all|background/.test(st.transitionProperty);
+        const busy = fades ? e.getAnimations().filter(a => a instanceof CSSTransition) : [];
+        if (busy.length) {
+          if (!waiting.has(e)) { waiting.set(e, performance.now()); Promise.allSettled(busy.map(a => a.finished)).then(() => { waiting.delete(e); if (active) { queue.add(e); wake(); } }); }
+          else if (performance.now() - waiting.get(e) > 900) e.removeAttribute("data-dus-panel");
+        } else { batch.push(e); if (fades) still.push(e); }
       }
-      batch.forEach(e => { e.setAttribute("data-dus-still", ""); e.setAttribute("data-dus-panel", "probe"); });
+      const were = batch.filter(e => e.hasAttribute("data-dus-panel"));
+      still.forEach(e => e.setAttribute("data-dus-still", ""));
+      batch.forEach(e => e.setAttribute("data-dus-panel", "probe"));
       const yes = new Set(batch.filter(e => solid(getComputedStyle(e))));
       const layers = new Set(batch.filter(isLayer));
       batch.forEach(e => e.removeAttribute("data-dus-panel"));
       // a layer inside a solid panel can stick out of it, so it always gets its own background; other elements do not need one there
       yes.forEach(e => { if (layers.has(e) || !e.parentElement.closest("[data-dus-panel=on]")) e.setAttribute("data-dus-panel", "on"); });
       batch.forEach(e => { getComputedStyle(e).backgroundColor; judged.set(e, inlineBg(e)); });
-      batch.forEach(e => e.removeAttribute("data-dus-still"));
+      still.forEach(e => e.removeAttribute("data-dus-still"));
+      were.forEach(e => { if (!e.hasAttribute("data-dus-panel")) for (const c of kids.call(e)) want(c, 1); }); // its parts may be solid by themselves
       if (queue.size) wake();
     };
     tagging("data-dus-panel", () => {
       findPage();
-      document.querySelectorAll("[data-dus-panel]").forEach(again);
+      tagged().forEach(again);
       for (const e of document.querySelectorAll("body *")) if (isLayer(e)) want(e, 0);
       wake();
     });
@@ -342,12 +356,14 @@
     const mo = new MutationObserver(list => {
       for (const m of list) {
         if (m.type === "childList") for (const n of m.addedNodes) { const e = n.nodeType === 1 ? n : n.parentElement; if (e) added.add(e); }
-        else if (m.attributeName === "class" || (judged.has(m.target) && judged.get(m.target) !== inlineBg(m.target))) changed.add(m.target);
+        else if (m.attributeName.startsWith("data-dus")) continue;
+        else if (m.attributeName !== "style" || (judged.has(m.target) ? judged.get(m.target) !== inlineBg(m.target) : m.target.style && /absolute|fixed|sticky/.test(m.target.style.position))) changed.add(m.target);
       }
       if (added.size || changed.size) wake();
     });
-    mo.observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
-    undo(() => { mo.disconnect(); cancelAnimationFrame(frame); });
+    mo.observe(html, { childList: true, subtree: true, attributes: true });
+    const tick = setInterval(() => { if (!document.hidden && tagged().length) { tagged().forEach(again); wake(); } }, 1000);
+    undo(() => { mo.disconnect(); clearInterval(tick); cancelAnimationFrame(frame); });
   };
   // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
   // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).

@@ -236,6 +236,20 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(loops < 10, 'low: a page that rewrites a layer whenever an attribute changes does not loop (' + loops + ' calls)');
   ok((await p.evaluate(() => document.querySelectorAll('[data-dus-still],[data-dus-panel=probe]').length)) === 0 && p.__errs.length === 0, 'low: no test marks are left behind ' + p.__errs.join('; '));
   await p.close();
+  // however the site clears a solid layer, the grey must go: it would hide the page
+  const clearing = `<html><head><style>.c{position:fixed;inset:0;pointer-events:none}.c.a,.c[data-state=open],body[data-m=on] .v,.open~.s,:checked~.k{background:#fff}.w{background:var(--b,#fff)}@keyframes out{to{background:transparent}}.x{background:#fff}.x.go{animation:out .2s forwards}
+    .long{background:#fff;transition:transform 60s}</style></head><body data-m=on><p>Page</p><i class=open id=sib></i><input type=checkbox id=chk checked>
+    <div id=c1 class=c data-state=open><b>1</b></div><div id=c2 class="c v"><b>2</b></div><div id=c3 class="c s"><b>3</b></div><div id=c4 class="c k"><b>4</b></div><div id=c5 class="c w"><b>5</b></div><div id=c6 class="c x"><b>6</b></div><div id=c7 class="c a"><b>7</b></div>
+    <div id=c8 class="c long"><b>8</b></div><div class=c><div id=d1 class=dd><b>Menu</b></div></div><style>.dd.show{background:#fff}</style></body></html>`;
+  p = await open('low', null, { html: clearing, wait: 2800 });
+  const ids = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'], greys = async () => { const r = []; for (const id of ids) if (await bgOf(p, id) === GREY) r.push(id); return r.join(','); };
+  const atFirst = await greys();
+  await p.evaluate(() => { const $ = i => document.getElementById(i); $('c1').dataset.state = 'closed'; document.body.dataset.m = 'off'; $('sib').className = ''; $('chk').checked = false; document.documentElement.style.setProperty('--b', 'transparent');
+    $('c6').classList.add('go'); $('c7').animate([{ background: '#fff' }, { background: 'transparent' }], { duration: 100, fill: 'forwards' }); $('c8').style.transform = 'translateX(5px)'; setTimeout(() => { $('c8').className = 'c'; }, 50); $('d1').className = 'dd show'; });
+  await p.waitForTimeout(1500);
+  ok(atFirst === ids.join(',') && await greys() === '', `low: grey goes whichever way the site clears a layer (grey at first: ${atFirst}; left: ${await greys()})`);
+  ok(await bgOf(p, 'd1') === GREY, 'low: a menu inside a layer that gets its background from its own class is solid (' + await bgOf(p, 'd1') + ')');
+  await p.close();
   p = await open('medium', null, { html: live });
   ok(await cs(p, 'digit', 'paddingLeft') === '2px', 'medium: a one-digit code box keeps room for its digit (' + await cs(p, 'digit', 'padding') + ')');
   await p.close();
