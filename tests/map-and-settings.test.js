@@ -60,6 +60,7 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok(p1[0] === 'x' && p1b[0] === 'x' && p2[0] === 'y', 'picks hold per site, and a settings save (new rev) gets new picks');
 
   // ---------- strength levels on a page ----------
+  const GREY = 'rgb(192, 192, 192)', CLEAR = 'rgba(0, 0, 0, 0)';
   const b = await chromium.launch();
   const open = async (strength, extra, o = {}) => {
     const p = await b.newPage({ viewport: { width: 900, height: 500 }, reducedMotion: o.reducedMotion || 'no-preference' });
@@ -76,28 +77,35 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await cs(p, 'b', 'fontFamily')).includes('Times') && await cs(p, 'b', 'color') === 'rgb(0, 0, 0)', 'low: 90s font and black text');
   ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(192, 192, 192)' && await cs(p, 'na', 'color') === 'rgb(0, 0, 238)', 'low: grey page, blue links');
   ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'im', 'borderTopLeftRadius') === '50%', 'low: heading size and round images untouched');
-  console.log('  info low button bg:', await cs(p, 'b', 'backgroundColor'));
+  ok(await cs(p, 'b', 'backgroundColor') === GREY, 'low: buttons have a grey face (' + await cs(p, 'b', 'backgroundColor') + ')');
   await p.close();
   p = await open('medium');
   ok(await cs(p, 'b', 'borderTopLeftRadius') === '0px' && await cs(p, 'b', 'borderTopStyle') === 'outset', 'medium: square outset buttons');
   ok(await cs(p, 'i', 'borderTopStyle') === 'inset', 'medium: inset text boxes');
   ok(await cs(p, 'h1', 'fontSize') === '72px' && await cs(p, 'im', 'borderTopLeftRadius') === '50%' && await cs(p, 'hd', 'position') === 'fixed', 'medium: structure untouched (heading size, round image, fixed header)');
-  console.log('  info medium button bg / font:', await cs(p, 'b', 'backgroundColor'), '/', await cs(p, 'b', 'fontFamily'), await cs(p, 'b', 'fontSize'));
+  ok(await cs(p, 'b', 'backgroundColor') === GREY && await cs(p, 'ab', 'backgroundColor') === GREY && (await cs(p, 'b', 'fontFamily')).startsWith('Arial') && await cs(p, 'b', 'fontSize') === '13px',
+    'medium: buttons have a grey face and a 13px Arial label (' + await cs(p, 'b', 'backgroundColor') + ', ' + await cs(p, 'b', 'fontFamily') + ')');
   ok(await cs(p, 'ab', 'color') === 'rgb(0, 0, 0)', 'medium: a link with role=button has black text, as in 1.1 (got ' + await cs(p, 'ab', 'color') + ')');
   await p.close();
-  // Medium must look like 1.1 (commit 300035d): every computed property of every element, decorations off in both
+  // Medium must look like 1.1 (commit 300035d), decorations off in both: every computed property of every element on a page without buttons,
+  // and the button properties that were right in 1.1. The button face and label font differ on purpose.
   let v11 = null;
   try { v11 = require('child_process').execFileSync('git', ['show', '300035d:content.js'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch (e) {}
   if (v11) {
     const noFx = { effects: Object.fromEntries(Object.keys(CAT).map(k => [k, false])) };
     const snap = async code => {
-      const q = await open('medium', noFx, { code });
+      const q = await open('medium', noFx, { code, html: page.replace(/<button[\s\S]*?<\/button>\s*<a id=ab[\s\S]*?<\/a>/, '') });
       const s = await q.evaluate(() => [...document.body.querySelectorAll('*')].map(e => { const c = getComputedStyle(e); return (e.id || e.tagName) + '|' + [...c].map(k => k + ':' + c.getPropertyValue(k)).join(';'); }));
       await q.close(); return s;
     };
     const was = await snap(v11), now = await snap(src);
     const differs = was.filter((x, i) => x !== now[i]).map(x => x.split('|')[0]);
-    ok(differs.length === 0, 'medium: every element computes the same styles as 1.1 (differs: ' + differs.join(', ') + ')');
+    ok(was.length > 10 && differs.length === 0, 'medium: every element except buttons computes the same styles as 1.1 (differs: ' + differs.join(', ') + ')');
+    const btn = async code => { const q = await open('medium', noFx, { code }); const s = [];
+      for (const id of ['b', 'ab']) for (const k of ['color', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'paddingLeft', 'fontSize', 'cursor', 'textDecorationLine', 'display']) s.push(id + '.' + k + ':' + await cs(q, id, k));
+      await q.close(); return s; };
+    const bw = await btn(v11), bn = await btn(src);
+    ok(same(bw, bn), 'medium: button colour, border, padding, size and cursor match 1.1 (differs: ' + bn.filter(x => !bw.includes(x)).join(', ') + ')');
   } else console.log('  info 1.1 baseline (commit 300035d) is not in this clone: comparison skipped');
   p = await open('high');
   ok(await cs(p, 'h1', 'fontSize') === '32px' && await cs(p, 'h1', 'textAlign') === 'center', 'high: small centered main heading');
@@ -119,6 +127,29 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   ok((await p.evaluate(() => document.adoptedStyleSheets.length)) === 0, 'toolbar off still removes everything');
   ok(p.__errs.length === 0, 'no page errors: ' + p.__errs.join('; '));
   await p.close();
+  // ---------- buttons of every kind ----------
+  const btnPage = `<html><head><style>.brand{background:#06f!important;font-family:Inter,sans-serif!important}</style></head><body>
+    <button id=k1 class=brand><span id=k1s style="font-family:Inter">Buy</span></button>
+    <select id=k2><option>one</option></select><input id=k3 type=submit value=Send><div id=k4 role=button tabindex=0>Div button</div>
+    <button id=k5 disabled style="cursor:not-allowed">Off</button>
+    <button id=k6 aria-label=Search><i id=k6i class="fa fa-search" style="font-family:FontAwesome">x</i></button>
+    <button id=k7><code id=k7c>npm i</code></button>
+    <div style="position:relative;width:400px;height:200px"><p id=under style="margin:0">Card text</p><button id=k8 style="position:absolute;inset:0"><span>Open</span></button></div>
+    <div style="position:relative;width:400px;height:200px"><button id=k9 style="position:absolute;top:8px;right:8px;height:30px">Close</button></div></body></html>`;
+  p = await open('medium', null, { html: btnPage });
+  for (const [id, what] of [['k1', 'a button the site colours with !important'], ['k2', 'a select'], ['k3', 'a submit input'], ['k4', 'a div with role=button'], ['k5', 'a disabled button'], ['k9', 'a small button placed over a card']])
+    ok(await cs(p, id, 'backgroundColor') === GREY && (await cs(p, id, 'fontFamily')).startsWith('Arial'), `medium: ${what} gets the grey face and Arial (${await cs(p, id, 'backgroundColor')}, ${await cs(p, id, 'fontFamily')})`);
+  ok((await cs(p, 'k1s', 'fontFamily')).startsWith('Arial') && await cs(p, 'k1s', 'backgroundColor') === CLEAR, 'medium: a label inside a child element is Arial too (' + await cs(p, 'k1s', 'fontFamily') + ')');
+  ok(await cs(p, 'k6i', 'fontFamily') === 'FontAwesome' && (await cs(p, 'k7c', 'fontFamily')).includes('Courier'), 'medium: icon fonts and code inside buttons keep their font');
+  ok(await cs(p, 'k5', 'cursor') === 'not-allowed', 'medium: a disabled button keeps the cursor the site gave it');
+  ok(await cs(p, 'k8', 'backgroundColor') === CLEAR, 'medium: a big button laid over a card stays see-through, so the card can be read (' + await cs(p, 'k8', 'backgroundColor') + ')');
+  await p.hover('#k1'); await p.mouse.down();
+  ok(await cs(p, 'k1', 'borderTopStyle') === 'inset', 'medium: a pressed button still flips its border');
+  await p.mouse.up();
+  await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-cover]').length)) === 0, 'off removes the cover button tags');
+  await p.close();
+
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
   const barPage = (css, where = 'last', bodyCss = '', attrs = '', wrap = b => b) => {

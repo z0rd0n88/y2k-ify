@@ -30,7 +30,7 @@ Every rule must follow these. If a new rule breaks one, it does not go in.
 4. **Never change `display`, `visibility` or page animations.** Many sites reveal content with an animation or a class swap. Turning those off can leave content hidden for good.
 5. **Media is content.** Images, video, canvas and SVG are never recoloured or hidden. Rules may put a frame around them, nothing more.
 6. **Levels stack.** Medium is Low plus more rules. High is Medium plus more rules. No rule is switched off by a higher level.
-7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: two rules, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
+7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: three rules, `color.button`, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
 8. **Nothing leaves the page.** Rules never read page text, forms or cookies.
 
 ## 3. The three strengths
@@ -67,7 +67,7 @@ These values are the target. Rules use them and nothing else.
 |---|---|
 | All text | Times New Roman |
 | Code, and text typed into boxes (Medium and up) | Courier New |
-| Button labels (Medium and up) | Arial 13px. See the first known gap in section 11. |
+| Button labels (Medium and up) | Arial 13px |
 
 **Borders**
 
@@ -90,7 +90,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `color.text` | Low | Text in brand colours, greys, light-on-dark, syntax-coloured code | Black | Every element in `body` except media |
 | `color.surface` | Low | Coloured panels, cards, hero bands, gradients, background photos behind text | Transparent, so the page grey shows through. Background images behind text are removed. | Every non-empty element in `body` except media. Empty elements are skipped because they are usually icons or bars drawn with a background. |
 | `color.overlay` | Low | Headers, nav bars, dialogs, menus and listboxes that float over other content | Solid grey, so text under them cannot show through | `header`, `nav`, `dialog`, `[role=dialog]`, `[role=menu]`, `[role=listbox]`, `[aria-modal=true]` |
-| `color.button` | Low | Brand-coloured buttons with white labels | Black label, thin grey border, no gradient | `button`, button-type inputs, `select`, `[role=button]` |
+| `color.button` | Low | Brand-coloured buttons with white labels | Black label on a grey face, thin grey border, no gradient | `button`, button-type inputs, `select`, `[role=button]`. JavaScript tags big buttons laid over other content (`absolute` or `fixed`, more than 64px tall), and those stay see-through so they hide nothing. Checked at load, 0.8s and 2.5s. |
 | `color.input` | Low | Text boxes styled to match the site theme | White box, black text, thin grey border | Text-like `input` types and `textarea` |
 | `color.selection` | Low | Brand-coloured text selection | White on navy | `::selection` |
 
@@ -124,7 +124,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 
 | Rule id | Level | Modern web | 90s translation | How we find it |
 |---|---|---|---|---|
-| `control.button` | Medium | Flat or pill buttons | Raised button: `2px outset` border, 13px label, tight padding | Same as `color.button` |
+| `control.button` | Medium | Flat or pill buttons | Raised button: `2px outset` border, 13px Arial label, tight padding | Same as `color.button` |
 | `control.button-press` | Medium | Colour change on press | Border flips to `inset` while pressed | `:active` on buttons |
 | `control.input` | Medium | Borderless or underlined text boxes | Sunken box: `2px inset` border, Courier New 13px | Same as `color.input` |
 
@@ -199,7 +199,6 @@ Each row has a 90s answer and the level it would belong to. "Will not do" rows a
 | Focus glow | 1px dotted black box | Medium | Planned. Must stay clearly visible for keyboard users. |
 | Disabled controls | Greyed, embossed label | Medium | Planned. |
 | Floating labels | A plain label above the box | High | **Will not do.** Needs layout changes. |
-| Button labels in Arial on a grey face | (already the target) | Medium | Not working yet. See section 11, first gap. |
 
 ### 6.4 Overlays and messages
 
@@ -323,7 +322,7 @@ Where a decoration and a High rule do the same thing (`h-center` and `layout.hea
 4. **Both sheets are attached to the document directly** (`adoptedStyleSheets`), not as `<style>` tags. Sites that rebuild their `<head>` cannot remove them.
 5. **First paint.** The page reads the saved strength from storage and applies it straight away. If the full settings (which include the `effects.yaml` default) disagree, the sheet is swapped once.
 6. **Settings changes are live.** Saving on the settings page makes every open tab remove everything and translate again with the new settings.
-7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `layout.unstick` and `list.bullets` add.
+7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `color.button`, `layout.unstick` and `list.bullets` add.
 
 ## 10. Changing the map
 
@@ -342,10 +341,10 @@ To move a rule between levels, change the level in both places. Nothing else dep
 
 These are places where the page today does not match the map.
 
-1. **Button face and button font.** `color.button` asks for a grey button face and `control.button` asks for Arial labels. Both lose to stronger rules (`color.surface` and `type.body`), so buttons today have a see-through face and Times New Roman labels. The border, text colour, size and padding do apply. Multi-line text boxes (`textarea`) have the same problem: once they hold text, they lose the white fill and Courier font. Fixing it changes how Medium looks, so it has been left for a decision.
+1. **Text boxes with text in them.** `color.input` asks for a white fill and `control.input` for Courier. Both lose to stronger rules (`color.surface` and `type.body`) on a `textarea` that holds text, so it has a see-through fill and Times New Roman text.
 2. **Web components.** Rules do not reach inside shadow DOM, so parts of some sites stay modern.
 3. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
 4. **Background icons on elements with text** are removed by `color.surface`.
 5. **Dimmed text.** Text faded with `opacity` stays faded.
-6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that.
+6. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A big button laid over other content after that gets the grey face (`color.button`).
 7. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.
