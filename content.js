@@ -271,16 +271,16 @@
   };
   // color.button: tag the buttons that may have a grey face: the size of a normal control, and not laid over a neighbour.
   // Every other button stays see-through, because a face could hide what is under it (a click area over a card, a carousel strip).
-  // On the grey page a see-through button looks the same, so a button this misses loses nothing.
-  // ponytail: only neighbours in the same parent are checked; a small button over something elsewhere still gets a face
+  // A button this misses only lacks its grey face.
+  // ponytail: positioned buttons get no face at all, and otherwise only neighbours in the same parent are checked (none past 500, the check would be slow)
   const faces = () => tagging("data-dus-face", () => {
     const around = new Map(); // parent -> boxes of its children that are not buttons
     for (const b of document.querySelectorAll(ANY_BTN)) {
       const r = b.getBoundingClientRect(), up = b.parentElement;
-      let ok = r.height > 0 && r.height <= 48 && r.width <= 240;
+      let ok = r.height > 0 && r.height <= 48 && r.width <= 240 && ![b, up].some(e => /absolute|fixed/.test(getComputedStyle(e).position));
       if (ok) {
         if (!around.has(up)) around.set(up, [...up.children].filter(c => !c.matches(ANY_BTN)).map(c => c.getBoundingClientRect()));
-        ok = !around.get(up).some(o => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2);
+        ok = around.get(up).length <= 500 && !around.get(up).some(o => Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2);
       }
       b.toggleAttribute("data-dus-face", ok);
     }

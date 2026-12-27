@@ -137,12 +137,13 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     <div style="position:relative;width:400px;height:200px"><p id=under style="margin:0">Card text</p><button id=k8 style="position:absolute;inset:0"><span>Open</span></button></div>
     <div style="position:relative;width:400px;height:200px"><button id=k9 style="position:absolute;top:8px;right:8px;height:30px">Close</button></div></body></html>`;
   p = await open('medium', null, { html: btnPage });
-  for (const [id, what] of [['k1', 'a button the site colours with !important'], ['k2', 'a select'], ['k3', 'a submit input'], ['k4', 'a div with role=button'], ['k5', 'a disabled button'], ['k9', 'a small button placed over a card']])
+  for (const [id, what] of [['k1', 'a button the site colours with !important'], ['k2', 'a select'], ['k3', 'a submit input'], ['k4', 'a div with role=button'], ['k5', 'a disabled button']])
     ok(await cs(p, id, 'backgroundColor') === GREY && (await cs(p, id, 'fontFamily')).startsWith('Arial'), `medium: ${what} gets the grey face and Arial (${await cs(p, id, 'backgroundColor')}, ${await cs(p, id, 'fontFamily')})`);
   ok((await cs(p, 'k1s', 'fontFamily')).startsWith('Arial') && await cs(p, 'k1s', 'backgroundColor') === CLEAR, 'medium: a label inside a child element is Arial too (' + await cs(p, 'k1s', 'fontFamily') + ')');
   ok(await cs(p, 'k6i', 'fontFamily') === 'FontAwesome' && (await cs(p, 'k7c', 'fontFamily')).includes('Courier'), 'medium: icon fonts and code inside buttons keep their font');
   ok(await cs(p, 'k5', 'cursor') === 'not-allowed', 'medium: a disabled button keeps the cursor the site gave it');
   ok(await cs(p, 'k8', 'backgroundColor') === CLEAR, 'medium: a big button laid over a card stays see-through, so the card can be read (' + await cs(p, 'k8', 'backgroundColor') + ')');
+  ok(await cs(p, 'k9', 'backgroundColor') === CLEAR, 'medium: a small button placed over a card stays see-through (' + await cs(p, 'k9', 'backgroundColor') + ')');
   await p.hover('#k1'); await p.mouse.down();
   ok(await cs(p, 'k1', 'borderTopStyle') === 'inset', 'medium: a pressed button still flips its border');
   await p.mouse.up();
@@ -157,6 +158,8 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     row: `<div style="position:relative;width:300px;height:56px"><p style="margin:0">Row text</p><button class=t style="position:absolute;inset:0"><b>Open</b></button></div>`,
     behind: `<div class=t role=button style="position:relative;width:300px;height:200px"><img width=300 height=200 src="${GIF}" style="position:absolute;inset:0;z-index:-1"><b>Card</b></div>`,
     segment: `<div style="position:relative;display:flex;width:200px"><i style="position:absolute;left:0;top:0;width:100px;height:32px;outline:1px solid red"></i><button class=t style="position:relative;width:100px;height:32px"><b>Day</b></button><button style="position:relative;width:100px;height:32px"><b>Week</b></button></div>`,
+    rowText: `<div style="position:relative;width:220px;height:40px">Row text<button class=t style="position:absolute;inset:0"><b>Open</b></button></div>`,
+    thumb: `<div style="position:relative;width:64px;height:48px"><img width=64 height=48 src="${GIF}"><div style="position:absolute;inset:0"><button class=t style="${full}"><b>+</b></button></div></div>`,
     late: `<div style="position:relative;width:300px">${pic}<button class=t id=late style="display:none;position:absolute;inset:0"><b>Open</b></button></div><script>setTimeout(()=>{document.getElementById('late').style.display='block'},400)</script>` };
   for (const [name, h] of Object.entries(over)) {
     p = await open('medium', null, { html: `<html><body>${h}</body></html>`, wait: name === 'late' ? 600 : 200 });
@@ -164,6 +167,10 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
     ok(face === CLEAR, `medium: a button laid over something stays see-through: ${name} (${face})`);
     await p.close();
   }
+
+  p = await open('medium', null, { html: '<html><body><div>' + '<button class=t>Go</button><i>x</i>'.repeat(600) + '</div></body></html>' });
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-face]').length)) === 0, 'medium: a parent with hundreds of neighbours is skipped, so the check stays fast');
+  await p.close();
 
   // ---------- layout.unstick must not reveal or move things ----------
   // a tall page with a full-width fixed bar; `where` puts the bar first or last in <body>
