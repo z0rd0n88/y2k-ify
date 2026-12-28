@@ -30,7 +30,7 @@
     // after the link rules on purpose: a link with role=button ties with them, and the button colour must win (as in 1.1)
     ["color.button", 1, `${BTN}{background-color:#c0c0c0!important;background-image:none!important;color:#000!important;border:1px solid #808080!important}${FACE}{background-color:#c0c0c0!important;background-image:none!important}`],
     // ----- level 2 (medium): controls and surfaces -----
-    ["shape.flat", 2, `body *${MEDIA}{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;filter:none!important}`],
+    ["shape.flat", 2, `body *${MEDIA}:not(:where(input[type=radio],input[type=radio]+:empty,[role=radio],[role=radio] *)){border-radius:0!important}body *${MEDIA}{box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;filter:none!important}`],
     ["motion.transitions", 2, `body *${MEDIA}{transition:none!important}`],
     ["type.metrics", 2, `body{font-size:16px!important;line-height:1.35!important}`],
     ["type.heading", 2, `h1,h2,h3,h4,h5,h6{font-weight:bold!important;letter-spacing:0!important}`],
@@ -48,7 +48,7 @@
     ["layout.section-rule", 3, `body section+section,body article+article,body footer{border-top:2px groove #808080!important}`],
     ["layout.footer-center", 3, `body footer{text-align:center!important}`],
     ["layout.unstick", 3, `[data-dus-unstick=fixed]{position:absolute!important}[data-dus-unstick=sticky]{position:relative!important;top:auto!important;bottom:auto!important}`],
-    ["nav.brackets", 3, `body nav a::before{content:"[ "}body nav a::after{content:" ]"}`],
+    ["nav.brackets", 3, `body nav :where([data-dus-word])::before{content:"[ "}body nav :where([data-dus-word])::after{content:" ]"}`],
     ["list.bullets", 3, `body ul[data-dus-list]>li:not([role]){list-style:disc inside!important}body ol[data-dus-list]>li:not([role]){list-style:decimal inside!important}`],
     ["media.link-border", 3, `body a:link img{outline:2px solid #0000ee!important;outline-offset:-2px}body a:visited img{outline:2px solid #551a8b!important;outline-offset:-2px}`],
     ["media.video-frame", 3, `body video{outline:3px ridge #c0c0c0!important;outline-offset:-3px}`],
@@ -258,7 +258,7 @@
     } catch (e) {}
     return { picks: mine, cfg };
   };
-  // Four rules need JavaScript to tag the elements CSS cannot find by itself: color.button, color.overlay, and at high layout.unstick and list.bullets.
+  // Five rules need JavaScript to tag the elements CSS cannot find by itself: color.button, color.overlay, and at high layout.unstick, list.bullets and nav.brackets.
   // A tagging pass runs at load, 0.8s and 2.5s. All tags are removed on teardown.
   const tagging = (attr, pass) => {
     const go = () => { if (active && document.body) pass(); };
@@ -392,6 +392,23 @@
   const bullets = () => tagging("data-dus-list", () => {
     for (const l of document.querySelectorAll("body ul,body ol")) l.toggleAttribute("data-dus-list", plainList(l));
   });
+  // nav.brackets: tag the element that holds a nav link's words. The link itself is often a block or flex box, where brackets would land on
+  // lines of their own. Links with an icon or a picture, and links built from several blocks, get none.
+  const words = a => {
+    if (a.querySelector("svg,img,picture,video,i,[class*=icon i]")) return null;
+    for (let e = a; ;) {
+      const kids = [...e.children].filter(c => { const st = getComputedStyle(c); return st.display !== "none" && !/^inline|contents/.test(st.display) && !/absolute|fixed/.test(st.position); });
+      // the site may use these two itself (an arrow, a line): it wins, and then one bracket alone would look broken
+      if (!kids.length) return ["::before", "::after"].every(p => /^(none|normal|"\[ "|" \]")$/.test(getComputedStyle(e, p).content)) ? e : null;
+      if (e.children.length > 1) return null;
+      e = kids[0];
+    }
+  };
+  const brackets = () => tagging("data-dus-word", () => {
+    const yes = new Set([...document.querySelectorAll("body nav a")].map(words));
+    document.querySelectorAll("[data-dus-word]").forEach(e => { if (!yes.has(e)) e.removeAttribute("data-dus-word"); });
+    yes.forEach(e => { if (e && !e.hasAttribute("data-dus-word")) e.setAttribute("data-dus-word", ""); });
+  });
   // layout.unstick: tag top bars that are fixed or sticky, so the CSS rule lets them scroll away.
   // A fixed bar becomes absolute: it stays at the top of the page and takes no room, so nothing else moves.
   // A sticky bar is already in the page flow, so it becomes relative.
@@ -417,7 +434,9 @@
       // never reveal a bar the site is hiding: it must be on screen and visible right now
       if (st.visibility === "hidden" || +st.opacity === 0 || st.pointerEvents === "none") continue;
       const r = el.getBoundingClientRect();
-      if (!(r.top >= -8 && r.top <= 8 && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
+      // a sticky bar can start lower on the page, for example below a first bar: what counts is where it would stick
+      const top = pos === "sticky" ? parseFloat(st.top) : r.top;
+      if (!(top >= -8 && top <= (pos === "sticky" ? innerHeight * .35 : 8) && r.bottom > 0 && r.width >= innerWidth * .8 && r.height < innerHeight * .35)) continue;
       el.setAttribute("data-dus-unstick", pos);
       if (pos !== "fixed") continue;
       // As position:absolute the bar is placed and sized against its nearest positioned ancestor, not the window.
@@ -465,7 +484,7 @@
     const level = cfg && cfg.strength !== undefined ? levelOf(cfg.strength) : quickLevel;
     if (level !== quickLevel) addCss(BASE_ID, baseCss(level));
     faces(); panels();
-    if (level >= 3) { unstick(); bullets(); }
+    if (level >= 3) { unstick(); bullets(); brackets(); }
     addCss(FX_ID, "@layer dus{" + KF + picks.map(id => FX[id].css || "").join("\n") + "}");
     for (const id of picks) { try { FX[id].run && FX[id].run(); } catch (e) {} }
   };

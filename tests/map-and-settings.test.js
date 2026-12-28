@@ -335,6 +335,37 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   m = await measure('high', barPage('top:0;bottom:20px;position:sticky', 'first'));
   ok(m.hd.tagged && m.hd.docTop === 0, `high: a sticky bar that also sets bottom is not shifted (top ${m.hd.docTop})`);
 
+  // a second sticky bar below the first one (BBC): it must scroll away too, without moving at the top
+  const twoBars = `<html><body style="margin:0"><header style="position:sticky;top:0;height:80px">One</header><nav id=hd style="position:sticky;top:80px;height:40px"><a href="#">Two</a></nav>${tall}</body></html>`;
+  m = await measure('high', twoBars);
+  ok(m.hd.tagged && m.hd.docTop === 80 && m.mn.docTop === 120, `high: a second sticky bar is unstuck in place (top ${m.hd.docTop}, content top ${m.mn.docTop})`);
+  m = await measure('high', twoBars, 600);
+  ok(m.hd.viewTop === -520, `high: a second sticky bar scrolls away (after 600px it is at ${m.hd.viewTop})`);
+
+  // ---------- nav.brackets: on the words, on one line, and not around icons ----------
+  const navPage = `<html><head><style>nav a.arrow::before{content:"";display:block;border:3px solid}</style></head><body><nav><a id=n1 href="#">Plain</a> <a id=n2 href="#" style="display:block"><div id=n2t><span>1</span> <span>Block</span></div></a>
+    <a id=n3 href="#" style="display:inline-flex"><span id=n3t>Flex</span></a> <a id=n4 href="#"><svg width=20 height=20></svg></a> <a id=n5 href="#"><span class="my-icon"></span><span>Saved</span></a>
+    <a id=n6 href="#"><div>Title</div><div>Text</div></a> <a id=n7 href="#">Some <b>bold</b></a> <a id=n9 class=arrow href="#">Arrow</a><div style="display:none"><a id=n8 href="#"><div id=n8t>Closed menu</div></a></div></nav></body></html>`;
+  p = await open('high', null, { html: navPage });
+  const br = async id => (await cs(p, id, 'content', '::before')).includes('[') && (await cs(p, id, 'content', '::after')).includes(']');
+  const has = [], not = [];
+  for (const id of ['n1', 'n2t', 'n3t', 'n7', 'n8t']) if (!await br(id)) has.push(id);
+  for (const id of ['n2', 'n3', 'n4', 'n5', 'n6', 'n8']) if (await br(id)) not.push(id);
+  if ((await cs(p, 'n9', 'content', '::after')).includes(']')) not.push('n9 (half a pair)');
+  ok(has.length === 0, 'high: nav links get brackets around their words (missing: ' + has.join(', ') + ')');
+  ok(not.length === 0, 'high: no brackets around icons, cards or outside the line of the words (wrong: ' + not.join(', ') + ')');
+  await p.evaluate(() => window.__fire({ off: { newValue: true } })); await p.waitForTimeout(100);
+  ok((await p.evaluate(() => document.querySelectorAll('[data-dus-word]').length)) === 0, 'off removes the bracket tags');
+  await p.close();
+
+  // ---------- option buttons stay round ----------
+  p = await open('medium', null, { html: `<html><body><input id=r1 type=radio style="appearance:none;border-radius:50%"><input type=radio><span id=r2 style="border-radius:50%"></span><label id=r3 style="border-radius:9px">Label</label>
+    <div id=r4 role=radio style="border-radius:50%"><i id=r5 style="border-radius:50%"></i></div><input id=r6 type=checkbox style="appearance:none;border-radius:4px"></body></html>` });
+  const rad = {}; for (const id of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']) rad[id] = await cs(p, id, 'borderTopLeftRadius');
+  ok(['r1', 'r2', 'r4', 'r5'].every(i => rad[i] === '50%'), 'medium: option buttons stay round, native or drawn (' + JSON.stringify(rad) + ')');
+  ok(rad.r3 === '0px' && rad.r6 === '0px', 'medium: labels and tick boxes still get square corners');
+  await p.close();
+
   // ---------- list.bullets must leave menus built from lists alone ----------
   const items = css => [1, 2, 3, 4, 5].map(n => `<li ${n === 1 ? 'id=__ID__' : ''} style="${css}"><a href="#${n}">Item ${n}</a></li>`).join('');
   const listPage = `<html><body style="margin:0">
