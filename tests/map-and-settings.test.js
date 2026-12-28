@@ -342,15 +342,26 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
   m = await measure('high', twoBars, 600);
   ok(m.hd.viewTop === -520, `high: a second sticky bar scrolls away (after 600px it is at ${m.hd.viewTop})`);
 
+  const stay = { 'under a fixed bar it is held clear of': `<div style="position:fixed;top:0;left:0;right:0;height:60px;z-index:9">Fixed</div><nav id=hd style="position:sticky;top:60px;height:40px">Menu</nav>${tall}`,
+    'held lower than its own place': `<nav id=hd style="position:sticky;top:20px;height:40px">Menu</nav>${tall}`,
+    'a section heading further down': `<div style="height:300px">Intro</div><article><header id=hd style="position:sticky;top:0;height:40px">Section</header>${tall}</article>` };
+  for (const [name, h] of Object.entries(stay)) {
+    const at = (await measure('medium', `<html><body style="margin:0">${h}</body></html>`)).hd.docTop;
+    m = await measure('high', `<html><body style="margin:0">${h}</body></html>`);
+    ok(!m.hd.tagged && m.hd.docTop === at, `high: a sticky bar is left alone: ${name} (top ${m.hd.docTop}, at medium ${at})`);
+  }
+  m = await measure('high', `<html><body style="margin:0"><header id=hd style="position:sticky;top:-40px;height:90px">Shrinking</header>${tall}</body></html>`, 600);
+  ok(m.hd.tagged && m.hd.viewTop === -600, `high: a sticky header with a negative top still scrolls away (after 600px it is at ${m.hd.viewTop})`);
+
   // ---------- nav.brackets: on the words, on one line, and not around icons ----------
   const navPage = `<html><head><style>nav a.arrow::before{content:"";display:block;border:3px solid}</style></head><body><nav><a id=n1 href="#">Plain</a> <a id=n2 href="#" style="display:block"><div id=n2t><span>1</span> <span>Block</span></div></a>
     <a id=n3 href="#" style="display:inline-flex"><span id=n3t>Flex</span></a> <a id=n4 href="#"><svg width=20 height=20></svg></a> <a id=n5 href="#"><span class="my-icon"></span><span>Saved</span></a>
-    <a id=n6 href="#"><div>Title</div><div>Text</div></a> <a id=n7 href="#">Some <b>bold</b></a> <a id=n9 class=arrow href="#">Arrow</a><div style="display:none"><a id=n8 href="#"><div id=n8t>Closed menu</div></a></div></nav></body></html>`;
+    <a id=n6 href="#"><div>Title</div><div>Text</div></a> <a id=n7 href="#">Some <b>bold</b></a> <a id=n9 class=arrow href="#">Arrow</a> <a id=n10 href="#" style="display:flex">Inbox<span id=n10t>3</span></a> <a id=n11 href="#"><span class="fa fa-home"></span></a> <a id=n12 class=material-symbols-outlined href="#">home</a><div style="display:none"><a id=n8 href="#"><div id=n8t>Closed menu</div></a></div></nav></body></html>`;
   p = await open('high', null, { html: navPage });
   const br = async id => (await cs(p, id, 'content', '::before')).includes('[') && (await cs(p, id, 'content', '::after')).includes(']');
   const has = [], not = [];
   for (const id of ['n1', 'n2t', 'n3t', 'n7', 'n8t']) if (!await br(id)) has.push(id);
-  for (const id of ['n2', 'n3', 'n4', 'n5', 'n6', 'n8']) if (await br(id)) not.push(id);
+  for (const id of ['n2', 'n3', 'n4', 'n5', 'n6', 'n8', 'n10', 'n10t', 'n11', 'n12']) if (await br(id)) not.push(id);
   if ((await cs(p, 'n9', 'content', '::after')).includes(']')) not.push('n9 (half a pair)');
   ok(has.length === 0, 'high: nav links get brackets around their words (missing: ' + has.join(', ') + ')');
   ok(not.length === 0, 'high: no brackets around icons, cards or outside the line of the words (wrong: ' + not.join(', ') + ')');
@@ -360,10 +371,10 @@ const cs = (p, id, prop, pseudo) => p.evaluate(([id, prop, pseudo]) => getComput
 
   // ---------- option buttons stay round ----------
   p = await open('medium', null, { html: `<html><body><input id=r1 type=radio style="appearance:none;border-radius:50%"><input type=radio><span id=r2 style="border-radius:50%"></span><label id=r3 style="border-radius:9px">Label</label>
-    <div id=r4 role=radio style="border-radius:50%"><i id=r5 style="border-radius:50%"></i></div><input id=r6 type=checkbox style="appearance:none;border-radius:4px"></body></html>` });
-  const rad = {}; for (const id of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']) rad[id] = await cs(p, id, 'borderTopLeftRadius');
+    <div id=r4 role=radio style="border-radius:50%"><i id=r5 style="border-radius:50%"></i></div><input type=radio><input id=r7 style="border-radius:9px"><input id=r6 type=checkbox style="appearance:none;border-radius:4px"></body></html>` });
+  const rad = {}; for (const id of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) rad[id] = await cs(p, id, 'borderTopLeftRadius');
   ok(['r1', 'r2', 'r4', 'r5'].every(i => rad[i] === '50%'), 'medium: option buttons stay round, native or drawn (' + JSON.stringify(rad) + ')');
-  ok(rad.r3 === '0px' && rad.r6 === '0px', 'medium: labels and tick boxes still get square corners');
+  ok(rad.r3 === '0px' && rad.r6 === '0px' && rad.r7 === '0px', 'medium: labels, tick boxes and text boxes still get square corners');
   await p.close();
 
   // ---------- list.bullets must leave menus built from lists alone ----------
