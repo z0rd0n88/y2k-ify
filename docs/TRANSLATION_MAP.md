@@ -30,7 +30,7 @@ Every rule must follow these. If a new rule breaks one, it does not go in.
 4. **Never change `display`, `visibility` or page animations.** Many sites reveal content with an animation or a class swap. Turning those off can leave content hidden for good.
 5. **Media is content.** Images, video, canvas and SVG are never recoloured or hidden. Rules may put a frame around them, nothing more.
 6. **Levels stack.** Medium is Low plus more rules. High is Medium plus more rules. No rule is switched off by a higher level.
-7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: four rules, `color.button`, `color.overlay`, `layout.unstick` and `list.bullets`), and the tag must be removed when the extension is turned off.
+7. **CSS first.** A rule is plain CSS. JavaScript is allowed only to tag elements that CSS cannot find by itself (today: five rules, `color.button`, `color.overlay`, `layout.unstick`, `list.bullets` and `nav.brackets`), and the tag must be removed when the extension is turned off.
 8. **Nothing leaves the page.** Rules never read page text, forms or cookies.
 
 ## 3. The three strengths
@@ -116,7 +116,7 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 
 | Rule id | Level | Modern web | 90s translation | How we find it |
 |---|---|---|---|---|
-| `shape.flat` | Medium | Rounded corners, drop shadows, glows, frosted glass, CSS filters | Square corners, no shadow, no blur, no filter | Every element in `body` except media |
+| `shape.flat` | Medium | Rounded corners, drop shadows, glows, frosted glass, CSS filters | Square corners, no shadow, no blur, no filter | Every element in `body` except media. Option buttons (`input[type=radio]`, the empty element drawn right after one, and `[role=radio]` with what is inside it) keep their round shape, so they do not look like tick boxes. |
 | `motion.transitions` | Medium | Hover fades, sliding menus, colour transitions | Instant changes | Every element in `body` except media. Only `transition` is turned off. Page animations are left alone (principle 4). |
 | `shape.media-square` | High | Round avatars, rounded photos and video | Square | `img`, `video` |
 
@@ -149,8 +149,8 @@ How to read a row: the rule id is the same string used in `content.js`. Level is
 | `layout.heading-rule` | High | Section headings set apart by white space | Grooved line under each section heading | `h2` |
 | `layout.section-rule` | High | Sections set apart by background bands or white space | Grooved line between neighbours and above the footer | `section + section`, `article + article`, `footer` |
 | `layout.footer-center` | High | Multi-column footer text | Centered | `footer` |
-| `layout.unstick` | High | Top bar that stays on screen while you scroll | Scrolls away with the page | JavaScript tags elements that are `fixed` or `sticky`, sit at the top of the window, are visible, are at least 80% of the window wide and less than 35% tall. CSS then sets a fixed bar to `position: absolute`, so it stays at the top of the page and nothing else moves, and a sticky bar to `position: relative`. Left alone: bars that are hidden or parked off screen, dialogs, pages that cannot scroll, and a fixed bar that would move or change size as `absolute` (the tag is tried, measured, and taken back). Checked at load, 0.8s and 2.5s, and only while the page is at the top, so a header the site fixes only after scrolling is left alone. When the window width changes, every bar is given back to the site until the next load. |
-| `nav.brackets` | High | Nav links as spaced words or pills | `[ Home ] [ About ]` | `nav a`, with `::before` and `::after`. Not forced: if the site already uses those for something, the site wins. |
+| `layout.unstick` | High | Top bar that stays on screen while you scroll | Scrolls away with the page | JavaScript tags elements that are `fixed` or `sticky`, sit at the top of the window or (sticky, in the top third) at the spot where they stick, so a second bar below the first counts, are visible, are at least 80% of the window wide and less than 35% tall. CSS then sets a fixed bar to `position: absolute`, so it stays at the top of the page and nothing else moves, and a sticky bar to `position: relative`. Left alone: bars that are hidden or parked off screen, dialogs, pages that cannot scroll, and a bar that would move or change size (the tag is tried, measured, and taken back). Checked at load, 0.8s and 2.5s, and only while the page is at the top, so a header the site fixes only after scrolling is left alone. When the window width changes, every bar is given back to the site until the next load. |
+| `nav.brackets` | High | Nav links as spaced words or pills | `[ Home ] [ About ]` | JavaScript tags the element that holds the words of each `nav a`, so the brackets sit on the same line. Links with an icon or a picture, links built from several blocks, and words with a separate badge get none. Checked at load, 0.8s and 2.5s. Not forced: if the site already uses `::before` or `::after` on the link, it gets no brackets. |
 | `list.bullets` | High | Lists with bullets removed | Bullets and numbers back | JavaScript tags `ul` and `ol` lists the site still lays out as plain lists: the list is a block and its first item is an unfloated list item. Lists inside `nav` or anything with a `role` are skipped. Menus built from lists (flex, grid, floated or inline items) are not tagged, so they get no bullets. Checked at load, 0.8s and 2.5s; a list that turns into a menu loses its tag at the next check. |
 
 ### 5.9 Media
@@ -322,7 +322,7 @@ Where a decoration and a High rule do the same thing (`h-center` and `layout.hea
 4. **Both sheets are attached to the document directly** (`adoptedStyleSheets`), not as `<style>` tags. Sites that rebuild their `<head>` cannot remove them.
 5. **First paint.** The page reads the saved strength from storage and applies it straight away. If the full settings (which include the `effects.yaml` default) disagree, the sheet is swapped once.
 6. **Settings changes are live.** Saving on the settings page makes every open tab remove everything and translate again with the new settings.
-7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `color.button`, `color.overlay`, `layout.unstick` and `list.bullets` add.
+7. **Off means off.** The toolbar button removes both sheets, every decoration element, and the tags that `color.button`, `color.overlay`, `layout.unstick`, `list.bullets` and `nav.brackets` add.
 
 ## 10. Changing the map
 
@@ -348,5 +348,5 @@ These are places where the page today does not match the map.
 5. **Strong site styles.** A site rule that is `!important` and more specific than ours still wins.
 6. **Background icons on elements with text** are removed by `color.surface`.
 7. **Dimmed text.** Text faded with `opacity` stays faded.
-8. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list added to the page after that. A button added after that has no grey face. A menu stays see-through if it becomes solid or starts to float only because a class changes on an element around it (`color.overlay`).
+8. **`layout.unstick` and `list.bullets` timing.** A top bar that turns sticky more than 2.5 seconds after load is missed. It also stays on screen if the page loads already scrolled down, if scrolling is locked for those 2.5 seconds (a cookie wall), or after the window width changes. So is a list, or a nav link's brackets, added to the page after that. A button added after that has no grey face. A menu stays see-through if it becomes solid or starts to float only because a class changes on an element around it (`color.overlay`).
 9. **Heading sizes are relative.** `type.heading-size` uses `em`, so a heading inside an oversized container is still larger than 32px.
