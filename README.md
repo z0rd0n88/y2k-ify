@@ -4,18 +4,22 @@ A Chrome extension that makes every website look like it's 1997.
 
 It turns modern pages into grey, serif, blue-link, outset-button 90s pages, then adds a random set of kitschy 90s touches (sparkle trails, "Under Construction" stripes, visitor counters, a Netscape badge, falling pizza) that stays the same for each site while the browser is open. Everything still works: links, forms, buttons and videos behave as normal.
 
+![A made-up coffee shop page before and after Y2K-ify: rounded cards and a teal button on the left; Times New Roman, a rainbow heading, blue links, a visitor counter and an Under Construction stripe on the right.](docs/before-after.png)
+
 ## What it does
 
-**The base look (always on):**
+**The base look (the same on every site, at the default Medium strength):**
 - Grey `#c0c0c0` background and black text.
-- Times New Roman everywhere (code stays monospace).
+- Times New Roman for text, Courier New for code and text boxes, Arial on buttons.
 - Classic blue links, purple visited links, red active links.
-- Buttons and dropdowns get the chunky outset 3D border.
+- Buttons and dropdowns get the chunky outset 3D border, and ordinary buttons a grey face.
 - Text boxes get the sunken inset border.
-- Squared corners, no shadows, no blur, no animations or transitions from the page.
+- Squared corners, no shadows, no blur, no fades or slides on hover. The page's own animations are left alone, because some pages use them to reveal content.
 - Chunky grey scrollbars.
 - Headers, menus and dialogs get a solid grey background so they stay readable.
 - Images, video and canvases are left alone.
+
+Low strength changes only colours, fonts and links. High goes further, with 90s heading sizes, bullets, `[bracketed]` nav links and top bars that scroll away. See [Configure it](#configure-it).
 
 **The kitsch (random per site):** each site gets 4 to 7 effects from a pool of 47, in 10 categories. The same site gets the same set until you close the browser. A different site gets a different set.
 
@@ -70,8 +74,10 @@ categories:
 
 effects:
   bg-stars: on          # turn any single effect on or off
-  p-pizza: off
+  p-pizza: on
 ```
+
+This is a shortened copy; the file lists all 47 effects, all on.
 
 After editing, save the file and click the reload arrow for Y2K-ify on `chrome://extensions`. Reloading also rolls a fresh random set for every site. The settings page saves only the values you changed there; each of those keeps winning over the file until you set it back or press **Reset to defaults**. Numbers are clamped to safe ranges, and a missing or broken config falls back to the built-in defaults.
 
